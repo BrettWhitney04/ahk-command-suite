@@ -1,0 +1,68 @@
+{
+  "hotstrings": [
+    {
+      "trigger": ";iso",
+      "options": "*",
+      "category": "Date & Time",
+      "description": "Expand current ISO date (YYYY-MM-DD)",
+      "type": "template",
+      "text": "{{date:yyyy-MM-dd}}"
+    },
+    {
+      "trigger": ";today",
+      "options": "*",
+      "category": "Date & Time",
+      "description": "Expand current US date (MM/dd/yyyy)",
+      "type": "template",
+      "text": "{{date:MM/dd/yyyy}}"
+    },
+    {
+      "trigger": ";time",
+      "options": "*",
+      "category": "Date & Time",
+      "description": "Expand current time (h:mm tt)",
+      "type": "template",
+      "text": "{{date:h:mm tt}}"
+    },
+    {
+      "trigger": ";ts",
+      "options": "*",
+      "category": "Date & Time",
+      "description": "Expand current timestamp (YYYY-MM-DD HH:MM)",
+      "type": "template",
+      "text": "{{date:yyyy-MM-dd HH:mm}}"
+    },
+    {
+      "trigger": ";+1w",
+      "options": "*",
+      "category": "Date & Time",
+      "description": "Date 1 week from today (MM/dd/yyyy)",
+      "type": "template",
+      "text": "{{date+7d:MM/dd/yyyy}}"
+    },
+    {
+      "trigger": ";+2w",
+      "options": "*",
+      "category": "Date & Time",
+      "description": "Date 2 weeks from today (MM/dd/yyyy)",
+      "type": "template",
+      "text": "{{date+14d:MM/dd/yyyy}}"
+    },
+    {
+      "trigger": ";+3bd",
+      "options": "*",
+      "category": "Date & Time",
+      "description": "Date 3 business days from today (MM/dd/yyyy)",
+      "type": "template",
+      "text": "{{date+3bd:MM/dd/yyyy}}"
+    },
+    {
+      "trigger": ";+5bd",
+      "options": "*",
+      "category": "Date & Time",
+      "description": "Date 5 business days from today (MM/dd/yyyy)",
+      "type": "template",
+      "text": "{{date+5bd:MM/dd/yyyy}}"
+    }
+  ]
+}

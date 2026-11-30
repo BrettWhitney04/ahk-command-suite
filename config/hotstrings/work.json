@@ -1,0 +1,93 @@
+{
+  "description": "Platform-agnostic sample Work / Support hotstrings loaded when the Work profile is active. Works in ConnectWise, Zendesk, Jira, Freshdesk, HaloPSA, ServiceNow, Outlook, and Teams. Add your own via Ctrl+Alt+A or keep private snippets in config/hotstrings/local.json.",
+  "hotstrings": [
+    {
+      "trigger": "hello",
+      "options": "",
+      "category": "Greetings & Sign-Offs",
+      "description": "Friendly support greeting (prompts for requester name)",
+      "type": "text",
+      "text": "Hi {{prompt:Name|there}},\n\nThank you for reaching out to Support! I would be glad to help with this."
+    },
+    {
+      "trigger": "signoff",
+      "options": "",
+      "category": "Greetings & Sign-Offs",
+      "description": "Polite ticket sign-off",
+      "type": "text",
+      "text": "Please let me know if you have any questions or if there is anything else I can help with!\n\nBest regards,"
+    },
+    {
+      "trigger": "incomecall",
+      "options": "",
+      "category": "Dynamic Notes & Internal",
+      "description": "Internal note: Incoming phone call template (auto-fills clipboard callback #)",
+      "type": "text",
+      "text": "Source: Incoming phone call\nCompany / Account:\nCaller Name:\nCaller Verified (y/n):\nEmail Address:\nCall Back Number: {{clipboard}}\nAdmin or Primary Contact (y/n):\n\nIssue Reported:\n\nTroubleshooting Steps Completed:\n\nFollow-Up Steps:"
+    },
+    {
+      "trigger": "emailnote",
+      "options": "",
+      "category": "Dynamic Notes & Internal",
+      "description": "Internal note: Email request intake template",
+      "type": "text",
+      "text": "Source: Email Request\nCompany / Account:\nRequester Name:\nEmail Address:\nPhone Number:\nAdmin or Primary Contact (y/n):\n\nSummary:\n"
+    },
+    {
+      "trigger": "escalate",
+      "options": "",
+      "category": "Dynamic Notes & Internal",
+      "description": "Interactive escalation summary (prompts for Team, Priority & Root Cause)",
+      "type": "text",
+      "text": "=== ESCALATION SUMMARY ===\nTarget Team: {{prompt:Target Team|Tier 2 Engineering}}\nPriority: {{prompt:Priority|High}}\nAccount / Environment: {{prompt:Account / Org}}\n\nSummary & Steps Tried:\n{{prompt:Root Cause / Steps Tried}}\n\nLogged on {{date:MM/dd/yyyy}}."
+    },
+    {
+      "trigger": "holddate",
+      "options": "",
+      "category": "Dynamic Notes & Internal",
+      "description": "Internal note: Placed ticket on hold until a prompted follow-up date",
+      "type": "text",
+      "text": "Placed ticket on hold — following up on {{prompt:Follow-up Date|{{date+3bd:MM/dd/yyyy}}}} regarding {{prompt:Waiting On|customer response}}."
+    },
+    {
+      "trigger": "needinfo",
+      "options": "",
+      "category": "Customer Responses",
+      "description": "Interactive: Request missing details from requester",
+      "type": "text",
+      "text": "Hi {{prompt:Name|there}},\n\nTo keep investigating {{prompt:Issue Summary|this issue}}, could you please send over {{prompt:Details Needed|a screenshot of the error message and the approximate timestamp}}?\n\nOnce we have that, I will dig right back in.\n\nBest regards,"
+    },
+    {
+      "trigger": "followup",
+      "options": "",
+      "category": "Customer Responses",
+      "description": "Friendly check-in with automatic 3-business-day follow-up window",
+      "type": "text",
+      "text": "Hi {{prompt:Name|there}},\n\nJust checking in to see if you had a chance to review my last update. I will keep this ticket open through {{date+3bd:MM/dd/yyyy}} — just reply here whenever you are ready!\n\nBest regards,"
+    },
+    {
+      "trigger": "scheduledcall",
+      "options": "",
+      "category": "Customer Responses",
+      "description": "Interactive: Confirm callback date/time and phone number",
+      "type": "text",
+      "text": "Hi {{prompt:Name|there}},\n\nI have you down for a callback on {{prompt:Date & Time|tomorrow at 2:00 PM}} at {{prompt:Phone Number|{{clipboard}}}} to walk through {{prompt:Topic|your setup}}.\n\nTalk soon!"
+    },
+    {
+      "trigger": "eta5bd",
+      "options": "",
+      "category": "Customer Responses",
+      "description": "Dynamic SLA estimate: 5 business days (skips weekends)",
+      "type": "text",
+      "text": "Our standard turnaround for this request is up to 5 business days (estimated completion by {{date+5bd:MM/dd/yyyy}}). We will update you here as soon as it is ready."
+    },
+    {
+      "trigger": "resolved",
+      "options": "",
+      "category": "Customer Responses",
+      "description": "Interactive resolution wrap-up message",
+      "type": "text",
+      "text": "Hi {{prompt:Name|there}},\n\nGlad we could get {{prompt:What Was Resolved|this}} sorted out! To recap, we {{prompt:Resolution Summary|updated the configuration and verified everything is working normally}}.\n\nI will go ahead and mark this ticket solved for now — feel free to reply anytime if anything else comes up.\n\nBest regards,"
+    }
+  ]
+}

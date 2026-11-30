@@ -1,0 +1,225 @@
+{
+  "suite": {
+    "name": "AHK Command Suite",
+    "repoUrl": "https://github.com/BrettWhitney04/ahk-command-suite",
+    "defaultProfile": "home",
+    "autoReloadOnEdit": true,
+    "vsCodeCommand": "code"
+  },
+  "theme": {
+    "preset": "dark_slate",
+    "custom": {}
+  },
+  "profiles": {
+    "home": {
+      "computers": [
+        "MY-HOME-PC"
+      ],
+      "shootsDir": "%USERPROFILE%\\Pictures\\Shoots",
+      "browserAutoCloseBrackets": true,
+      "titlePrefixOnPin": false
+    },
+    "work": {
+      "computers": [
+        "MY-WORK-LAPTOP"
+      ],
+      "helpdesk": {
+        "name": "Helpdesk",
+        "ticketUrl": "https://yourcompany.example.com/tickets/{id}",
+        "searchUrl": "https://yourcompany.example.com/search?q={query}",
+        "newTicketUrl": "https://yourcompany.example.com/tickets/new",
+        "holdNoteTemplate": "Placed ticket on hold for {duration} — awaiting response."
+      },
+      "customPortalUrl": "",
+      "notepadPlusPlusPath": "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Notepad++.lnk",
+      "ticketLogPath": "config\\ticket_logs.csv",
+      "downloadsCleanupDir": "%USERPROFILE%\\Downloads",
+      "downloadsReminderTime": "16:45",
+      "scratchpadHistoryPath": "config\\scratchpad_history.json",
+      "followUpQueuePath": "config\\followup_queue.json",
+      "careerLogPath": "config\\career_log.json",
+      "scratchpadMaxHistory": 50,
+      "titlePrefixOnPin": true
+    }
+  },
+  "fancyZones": {
+    "activePreset": "halves_2col",
+    "borderCompensation": {
+      "x": -7,
+      "y": 0,
+      "w": 14,
+      "h": 7
+    },
+    "overlayGap": 6,
+    "presets": {
+      "halves_2col": {
+        "name": "2-Column Split (50 | 50)",
+        "numpadMap": {
+          "4": 1,
+          "7": 1,
+          "6": 2,
+          "9": 2
+        },
+        "zones": [
+          { "x": 0.00, "y": 0.00, "w": 0.50, "h": 1.00, "label": "Left Half" },
+          { "x": 0.50, "y": 0.00, "w": 0.50, "h": 1.00, "label": "Right Half" }
+        ]
+      },
+      "quad_2x2": {
+        "name": "2x2 Quadrant Grid",
+        "numpadMap": {
+          "7": 1,
+          "1": 2,
+          "9": 3,
+          "3": 4
+        },
+        "zones": [
+          { "x": 0.00, "y": 0.00, "w": 0.50, "h": 0.50, "label": "Upper Left" },
+          { "x": 0.00, "y": 0.50, "w": 0.50, "h": 0.50, "label": "Lower Left" },
+          { "x": 0.50, "y": 0.00, "w": 0.50, "h": 0.50, "label": "Upper Right" },
+          { "x": 0.50, "y": 0.50, "w": 0.50, "h": 0.50, "label": "Lower Right" }
+        ]
+      },
+      "priority_3col": {
+        "name": "3-Column Priority (25 | 50 | 25)",
+        "numpadMap": {
+          "4": 1,
+          "7": 1,
+          "5": 2,
+          "6": 3,
+          "9": 3
+        },
+        "zones": [
+          { "x": 0.00, "y": 0.00, "w": 0.25, "h": 1.00, "label": "Left Column" },
+          { "x": 0.25, "y": 0.00, "w": 0.50, "h": 1.00, "label": "Center Main" },
+          { "x": 0.75, "y": 0.00, "w": 0.25, "h": 1.00, "label": "Right Column" }
+        ]
+      },
+      "thirds_3col": {
+        "name": "3 Equal Thirds (33 | 33 | 33)",
+        "numpadMap": {
+          "4": 1,
+          "7": 1,
+          "5": 2,
+          "6": 3,
+          "9": 3
+        },
+        "zones": [
+          { "x": 0.0000, "y": 0.00, "w": 0.3333, "h": 1.00, "label": "Left Third" },
+          { "x": 0.3333, "y": 0.00, "w": 0.3334, "h": 1.00, "label": "Center Third" },
+          { "x": 0.6667, "y": 0.00, "w": 0.3333, "h": 1.00, "label": "Right Third" }
+        ]
+      },
+      "classic_5zone": {
+        "name": "5-Zone Spotlight (25 | 50 | 25 Split)",
+        "numpadMap": {
+          "7": 1,
+          "1": 2,
+          "5": 3,
+          "9": 4,
+          "3": 5
+        },
+        "zones": [
+          { "x": 0.00, "y": 0.00, "w": 0.25, "h": 0.50, "label": "Upper Left" },
+          { "x": 0.00, "y": 0.50, "w": 0.25, "h": 0.50, "label": "Lower Left" },
+          { "x": 0.25, "y": 0.00, "w": 0.50, "h": 1.00, "label": "Center Main" },
+          { "x": 0.75, "y": 0.00, "w": 0.25, "h": 0.50, "label": "Upper Right" },
+          { "x": 0.75, "y": 0.50, "w": 0.25, "h": 0.50, "label": "Lower Right" }
+        ]
+      },
+      "grid_6zone": {
+        "name": "6-Zone Grid (25 | 50 | 25 Split)",
+        "numpadMap": {
+          "7": 1,
+          "1": 2,
+          "8": 3,
+          "5": 3,
+          "2": 4,
+          "9": 5,
+          "3": 6
+        },
+        "zones": [
+          { "x": 0.00, "y": 0.00, "w": 0.25, "h": 0.50, "label": "Upper Left" },
+          { "x": 0.00, "y": 0.50, "w": 0.25, "h": 0.50, "label": "Lower Left" },
+          { "x": 0.25, "y": 0.00, "w": 0.50, "h": 0.50, "label": "Upper Center" },
+          { "x": 0.25, "y": 0.50, "w": 0.50, "h": 0.50, "label": "Lower Center" },
+          { "x": 0.75, "y": 0.00, "w": 0.25, "h": 0.50, "label": "Upper Right" },
+          { "x": 0.75, "y": 0.50, "w": 0.25, "h": 0.50, "label": "Lower Right" }
+        ]
+      },
+      "quad_4col": {
+        "name": "4-Column Quarters (25 x 4)",
+        "numpadMap": {
+          "7": 1,
+          "4": 1,
+          "8": 2,
+          "5": 2,
+          "9": 3,
+          "6": 3,
+          "3": 4
+        },
+        "zones": [
+          { "x": 0.00, "y": 0.00, "w": 0.25, "h": 1.00, "label": "Quarter 1" },
+          { "x": 0.25, "y": 0.00, "w": 0.25, "h": 1.00, "label": "Quarter 2" },
+          { "x": 0.50, "y": 0.00, "w": 0.25, "h": 1.00, "label": "Quarter 3" },
+          { "x": 0.75, "y": 0.00, "w": 0.25, "h": 1.00, "label": "Quarter 4" }
+        ]
+      },
+      "wide_focus": {
+        "name": "Wide Center Focus (18 | 64 | 18)",
+        "numpadMap": {
+          "4": 1,
+          "7": 1,
+          "5": 2,
+          "6": 3,
+          "9": 3
+        },
+        "zones": [
+          { "x": 0.00, "y": 0.00, "w": 0.18, "h": 1.00, "label": "Left Sidebar" },
+          { "x": 0.18, "y": 0.00, "w": 0.64, "h": 1.00, "label": "Wide Center" },
+          { "x": 0.82, "y": 0.00, "w": 0.18, "h": 1.00, "label": "Right Sidebar" }
+        ]
+      }
+    }
+  },
+  "macroKeys": {
+    "description": "Optional programmable macro key mappings (F13-F24) for keyboards, macro pads, Stream Decks, or multi-button mice. Profile keys override shared keys.",
+    "shared": {
+      "F13": "command_palette",
+      "F14": "zone_cycle_prev",
+      "F15": "zone_cycle_next",
+      "F16": "center_window",
+      "F17": "toggle_always_on_top",
+      "F18": "paste_plain_text",
+      "F19": "cycle_case",
+      "F20": "zone_cycle_preset",
+      "F21": "toggle_click_through",
+      "F22": "hotstring_generator",
+      "F23": "volume_mute",
+      "F24": "media_play_pause"
+    },
+    "home": {
+      "F21": "snipping_tool",
+      "F22": "search_or_open"
+    },
+    "work": {
+      "F21": "support_scratchpad",
+      "F22": "ticket_timer",
+      "F23": "helpdesk_search",
+      "F24": "toggle_click_through"
+    }
+  },
+  "bookmarks": {
+    "description": "Quick-launch URLs shown in the 'Bookmarks' folder of Ctrl+Alt+Space (Enter = open, Ctrl+Enter = copy URL). Add private URLs in config/local.json.",
+    "shared": [
+      { "name": "AHK Command Suite on GitHub", "url": "https://github.com/BrettWhitney04/ahk-command-suite" }
+    ],
+    "home": [
+      { "name": "Google Drive", "url": "https://drive.google.com/" },
+      { "name": "YouTube", "url": "https://www.youtube.com/" }
+    ],
+    "work": [
+      { "name": "Helpdesk / PSA Dashboard", "url": "https://yourcompany.example.com/" }
+    ]
+  }
+}

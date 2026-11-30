@@ -1,0 +1,17 @@
+# Machine-local config & hotstring overrides (survive ZIP updates)
+config/local.json
+config/hotstrings/local.json
+
+# Runtime user data (never commit local notes, queues, logs, or exports)
+config/scratchpad_history.json
+config/followup_queue.json
+config/career_log.json
+config/*.csv
+config/Year_End_Review_*.md
+
+# Editor & OS junk
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+*.log
