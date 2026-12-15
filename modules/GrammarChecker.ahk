@@ -141,6 +141,29 @@ class GrammarChecker {
         return sugs
     }
 
+    static _IsValidDictionaryWord(word) {
+        w := Trim(String(word))
+        if (w == "")
+            return false
+        checker := this._EnsureSpellChecker()
+        if !IsObject(checker)
+            return true
+        try {
+            pErrEnum := 0
+            ComCall(4, checker, "wstr", w, "ptr*", &pErrEnum) ; ISpellChecker::Check
+            if !pErrEnum
+                return true
+            errEnum := ComValue(13, pErrEnum)
+            pErr := 0
+            hr := ComCall(3, errEnum, "ptr*", &pErr) ; IEnumSpellingError::Next
+            if (hr != 0 || !pErr)
+                return true
+            ComValue(13, pErr) ; release IUnknown cleanly
+            return false
+        }
+        return true
+    }
+
     static _RunWindowsSpellCheck(txt, skipRanges) {
         issues := []
         checker := this._EnsureSpellChecker()
@@ -556,7 +579,122 @@ class GrammarChecker {
             pos := mPunc.Pos + mPunc.Len
         }
 
+        ; 8. Weird capitalization (double leading caps, inverted Caps Lock, mid-word caps, stray ALL-CAPS)
+        brandAllow := Map(
+            "iPhone", 1, "iPad", 1, "iOS", 1, "iCloud", 1, "iMac", 1, "macOS", 1, "iPadOS", 1,
+            "eBay", 1, "eSign", 1, "WiFi", 1, "AutoHotkey", 1, "PowerShell", 1, "JavaScript", 1,
+            "TypeScript", 1, "GitHub", 1, "GitLab", 1, "LinkedIn", 1, "YouTube", 1, "OneDrive", 1,
+            "SharePoint", 1, "QuickBooks", 1, "ConnectWise", 1, "ServiceNow", 1, "HaloPSA", 1,
+            "Freshdesk", 1, "PayPal", 1, "DocuSign", 1, "WordPress", 1, "WhatsApp", 1, "ChatGPT", 1,
+            "OpenAI", 1, "VMware", 1, "HyperV", 1, "BitLocker", 1, "FileZilla", 1, "ActiveDirectory", 1,
+            "PowerToys", 1, "FancyZones", 1, "LanguageTool", 1, "MasterCard", 1, "FedEx", 1, "McAfee", 1,
+            "LaTeX", 1, "MySQL", 1, "PostgreSQL", 1, "MongoDB", 1, "GraphQL", 1, "FastAPI", 1,
+            "WinRT", 1, "WinUI", 1, "DirectX", 1, "OpenGL", 1, "WebView", 1, "OAuth", 1, "PhD", 1,
+            "MHz", 1, "GHz", 1, "kHz", 1, "mAh", 1, "kWh", 1, "dBm", 1, "mRNA", 1, "pH", 1
+        )
+        capsAllow := Map(
+            "HTTPS", 1, "MYSQL", 1, "OAUTH", 1, "ASCII", 1, "COVID", 1,
+            "PENDING", 1, "ERROR", 1, "DEBUG", 1, "ALERT", 1, "ADMIN", 1
+        )
+
+        totalLetters := 0
+        upperLetters := 0
+        Loop Parse, txt {
+            if (A_LoopField ~= "[A-Za-z]") {
+                totalLetters += 1
+                if (A_LoopField ~= "[A-Z]")
+                    upperLetters += 1
+            }
+        }
+        isMostlyCaps := (totalLetters >= 6 && (upperLetters / totalLetters) >= 0.65)
+
+        pos := 1
+        while RegExMatch(txt, "\b([A-Za-z]{2,})\b", &mCap, pos) {
+            w := mCap[1]
+            off := mCap.Pos(1) - 1
+            pos := mCap.Pos(1) + mCap.Len(1)
+
+            if (this._IsInSkipRanges(off, StrLen(w), skipRanges)
+                || this._IgnoredWords.Has(StrLower(w))
+                || brandAllow.Has(w)
+                || capsAllow.Has(w)
+                || RegExMatch(w, "^(?:Mc|Mac)[A-Z][a-z]+$")) {
+                continue
+            }
+
+            lowerW := StrLower(w)
+            titleW := StrUpper(SubStr(lowerW, 1, 1)) SubStr(lowerW, 2)
+            atStart := this._IsAtSentenceStart(txt, off)
+
+            if (RegExMatch(w, "^[A-Z]{2}[a-z]{1,}$") && !RegExMatch(w, "^[A-Z]{2,}e?s$") && this._IsValidDictionaryWord(lowerW)) {
+                sugs := atStart ? [titleW, lowerW] : [lowerW, titleW]
+                issues.Push({
+                    offset: off,
+                    length: StrLen(w),
+                    original: w,
+                    replacement: sugs[1],
+                    suggestions: sugs,
+                    category: "Capitalization",
+                    message: "Accidental double capital letter",
+                    source: "Local Rule",
+                    isDelete: false
+                })
+            } else if (RegExMatch(w, "^[a-z][A-Z]{2,}$") && this._IsValidDictionaryWord(lowerW)) {
+                sugs := atStart ? [titleW, lowerW] : [lowerW, titleW]
+                issues.Push({
+                    offset: off,
+                    length: StrLen(w),
+                    original: w,
+                    replacement: sugs[1],
+                    suggestions: sugs,
+                    category: "Capitalization",
+                    message: "Inverted capitalization (possible Caps Lock)",
+                    source: "Local Rule",
+                    isDelete: false
+                })
+            } else if (RegExMatch(w, "^(?:[a-z]+[A-Z][A-Za-z]*|[A-Z][a-z]+[A-Z][A-Za-z]*)$") && this._IsValidDictionaryWord(lowerW)) {
+                sugs := (atStart || RegExMatch(w, "^[A-Z]")) ? [titleW, lowerW] : [lowerW, titleW]
+                issues.Push({
+                    offset: off,
+                    length: StrLen(w),
+                    original: w,
+                    replacement: sugs[1],
+                    suggestions: sugs,
+                    category: "Capitalization",
+                    message: "Unusual mid-word capitalization",
+                    source: "Local Rule",
+                    isDelete: false
+                })
+            } else if (!isMostlyCaps && RegExMatch(w, "^[A-Z]{5,}$") && this._IsValidDictionaryWord(lowerW)) {
+                sugs := atStart ? [titleW, lowerW] : [lowerW, titleW]
+                issues.Push({
+                    offset: off,
+                    length: StrLen(w),
+                    original: w,
+                    replacement: sugs[1],
+                    suggestions: sugs,
+                    category: "Capitalization",
+                    message: "Unexpected ALL-CAPS word",
+                    source: "Local Rule",
+                    isDelete: false
+                })
+            }
+        }
+
         return issues
+    }
+
+    static _IsAtSentenceStart(txt, offset0) {
+        if (offset0 <= 0)
+            return true
+        before := SubStr(txt, 1, offset0)
+        if (Trim(before, " `t`r`n") == "")
+            return true
+        if RegExMatch(before, "[.!?][ \t\r\n]+$")
+            return true
+        if RegExMatch(before, "\n[ \t]*$")
+            return true
+        return false
     }
 
     static _SortIssuesAsc(arr) {
