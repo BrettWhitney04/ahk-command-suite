@@ -150,52 +150,52 @@ class CommandPalette {
         this._SessionBangs := Map()
 
         g := Theme.CreateGui("+AlwaysOnTop -Caption +Border +ToolWindow", "AHK Command Palette")
-        g.MarginX := 14
-        g.MarginY := 12
+        g.MarginX := 16
+        g.MarginY := 14
 
         ; Header Row: Profile Badge + One-Click Profile Toggle Button + Configure Button
-        g.SetFont("s10 Bold c" Theme.ACCENT_LIGHT, "Segoe UI")
+        g.SetFont("s11 Bold c" Theme.ACCENT_LIGHT, "Segoe UI")
         modeSuffix := this.IsManualProfile ? " [MANUAL]" : ""
-        g.Add("Text", "xm ym+3 w306", "AHK COMMAND SUITE  •  " StrUpper(this.ActiveProfile) " PROFILE" modeSuffix)
+        g.Add("Text", "xm ym+3 w380", "AHK COMMAND SUITE  •  " StrUpper(this.ActiveProfile) " PROFILE" modeSuffix)
 
         otherProf := (this.ActiveProfile == "work") ? "HOME" : "WORK"
-        toggleBtn := g.Add("Button", "x+6 ym w126 h24", "Switch → " otherProf)
+        toggleBtn := g.Add("Button", "x+10 ym w144 h28", "Switch → " otherProf)
         toggleBtn.OnEvent("Click", (*) => this._HandleProfileToggle())
 
-        cfgBtn := g.Add("Button", "x+6 ym w92 h24", "Configure")
+        cfgBtn := g.Add("Button", "x+8 ym w108 h28", "Configure")
         cfgBtn.OnEvent("Click", (*) => this._HandleOpenConfig())
 
-        this._CountCtrl := g.Add("Text", "x+6 ym+4 w178 Right c" Theme.TEXT_MUTED, "")
+        this._CountCtrl := g.Add("Text", "x+10 ym+5 w240 Right c" Theme.TEXT_MUTED, "")
 
         ; Search Input ('%' Docs, '&' Recent Files, '$' Clipboard, '=' Calc/TZ/Dates/Secrets)
-        g.SetFont("s12 c" Theme.TEXT, "Segoe UI")
-        this._SearchCtrl := g.Add("Edit", "xm y+10 w720 h30 Background" Theme.BG_SURFACE " c" Theme.TEXT " -E0x200", initialQuery)
+        g.SetFont("s13 c" Theme.TEXT, "Segoe UI")
+        this._SearchCtrl := g.Add("Edit", "xm y+12 w900 h34 Background" Theme.BG_SURFACE " c" Theme.TEXT " -E0x200", initialQuery)
         try SendMessage(0x1501, 1, StrPtr("Search or browse...  (> cmds | / hs | # wins | @ pad | % docs | & rec | $ clip | = calc)"), this._SearchCtrl.Hwnd)
 
         ; Breadcrumb / Folder Bar + Permanent Prefix Legend
         g.SetFont("s9 Bold c" Theme.TEXT_SOFT, "Segoe UI")
-        this._BackBtn := g.Add("Button", "xm y+8 w76 h24 Disabled", "← Up")
+        this._BackBtn := g.Add("Button", "xm y+10 w84 h26 Disabled", "← Up")
         this._BackBtn.OnEvent("Click", (*) => this._GoBackToFolders())
-        this._BreadcrumbCtrl := g.Add("Text", "x+10 yp+4 w205 c" Theme.TEXT_MUTED, "Folders  •  Mode: ALL  [Tab]")
-        g.SetFont("s8 c" Theme.TEXT_MUTED, "Segoe UI")
-        g.Add("Text", "x+6 yp+1 w423 Right c" Theme.TEXT_MUTED, "> Cmd • / HS • # Win • @ Pad • % Docs • && Rec • $ Clip • = Calc")
+        this._BreadcrumbCtrl := g.Add("Text", "x+10 yp+4 w320 c" Theme.TEXT_MUTED, "Folders  •  Mode: ALL  [Tab]")
+        g.SetFont("s9 c" Theme.TEXT_MUTED, "Segoe UI")
+        g.Add("Text", "x+8 yp+1 w478 Right c" Theme.TEXT_MUTED, "> Cmd • / HS • # Win • @ Pad • % Docs • && Rec • $ Clip • = Calc")
 
         ; Results ListView
         g.SetFont("s10 c" Theme.TEXT_SOFT, "Segoe UI")
-        lv := g.Add("ListView", "xm y+8 w720 r12 -Multi +LV0x10000 Background" Theme.BG_DARK " c" Theme.TEXT_SOFT " -E0x200", ["Type", "Folder / Name", "Category / Count", "Details / Shortcut"])
-        lv.ModifyCol(1, 56)
-        lv.ModifyCol(2, 200)
-        lv.ModifyCol(3, 150)
-        lv.ModifyCol(4, 290)
+        lv := g.Add("ListView", "xm y+10 w900 r15 -Multi +LV0x10000 Background" Theme.BG_DARK " c" Theme.TEXT_SOFT " -E0x200", ["Type", "Folder / Name", "Category / Count", "Details / Shortcut"])
+        lv.ModifyCol(1, 64)
+        lv.ModifyCol(2, 260)
+        lv.ModifyCol(3, 185)
+        lv.ModifyCol(4, 365)
         this._ListCtrl := lv
 
         ; Live Preview Pane
-        g.SetFont("s9 c" Theme.TEXT_MUTED, "Consolas")
-        this._PreviewCtrl := g.Add("Edit", "xm y+8 w720 h92 +ReadOnly +Multi +VScroll Background" Theme.BG_SURFACE " c" Theme.TEXT_SOFT " -E0x200")
+        g.SetFont("s10 c" Theme.TEXT_MUTED, "Consolas")
+        this._PreviewCtrl := g.Add("Edit", "xm y+10 w900 h120 +ReadOnly +Multi +VScroll Background" Theme.BG_SURFACE " c" Theme.TEXT_SOFT " -E0x200")
 
         ; Footer Hints
-        g.SetFont("s8 c" Theme.TEXT_MUTED, "Segoe UI")
-        g.Add("Text", "xm y+8 w720", "Enter: Open / Run / Paste   •   Ctrl+Enter: Copy / Path   •   Alt+Enter: Show File   •   Tab: Filter   •   Esc: Back / Close")
+        g.SetFont("s9 c" Theme.TEXT_MUTED, "Segoe UI")
+        g.Add("Text", "xm y+8 w900", "Enter: Open / Run / Paste   •   Ctrl+Enter: Copy / Path   •   Alt+Enter: Show File   •   Tab: Filter   •   Esc: Back / Close")
 
         this._Gui := g
 
@@ -213,8 +213,8 @@ class CommandPalette {
         g.Show("AutoSize Hide")
         g.GetPos(, , &gw, &gh)
         Theme.GetMouseMonitorWorkArea(&mL, &mT, &mR, &mB)
-        px := mL + ((mR - mL - gw) // 2)
-        py := mT + Max(40, ((mB - mT - gh) // 3))
+        px := mL + Max(10, ((mR - mL - gw) // 2))
+        py := mT + Max(24, ((mB - mT - gh) // 3))
         g.Show("x" px " y" py)
         this._SearchCtrl.Focus()
         if (initialQuery != "")

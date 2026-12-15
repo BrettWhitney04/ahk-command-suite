@@ -1,19 +1,22 @@
 #Requires AutoHotkey v2.0
 
 ; ==============================================================================
-; core/Theme.ahk — Configurable Win11 Theme Engine, Native Dark Controls
-;                  & Centered Toast Notification System
+; core/Theme.ahk — Configurable Win11 Theme Engine, Native Dark Controls,
+;                  Overflow Hover Tooltips & Centered Toast Notification System
 ;
 ; Sections:
 ;   1. Curated 16-Theme Library & Configurable Style Properties
 ;   2. ThemedGui Subclass, Windows 11 DWM Chrome & UxTheme Dark Control Engine
 ;   3. Monitor-Aware Centered Toast Notification Engine
-;   4. Display Work-Area, URI Encoding & Environment Variable Helpers
+;   4. Automatic Overflow Hover Tooltips (Edit, Text, ListView, Combo, Button)
+;   5. Display Work-Area, URI Encoding & Environment Variable Helpers
 ; ==============================================================================
 
 class ThemedGui extends Gui {
     Add(args*) {
         ctrl := super.Add(args*)
+        if (args.Length >= 1)
+            Theme.RegisterControl(this.Hwnd, ctrl, String(args[1]))
         if (args.Length >= 1)
             Theme.StyleControl(ctrl, String(args[1]))
         return ctrl
@@ -24,6 +27,11 @@ class ThemedGui extends Gui {
         if !InStr(options, "Hide")
             Theme.ApplyWindowEffects(this.Hwnd)
         return res
+    }
+
+    Destroy() {
+        try Theme.UnregisterGui(this.Hwnd)
+        return super.Destroy()
     }
 }
 
@@ -173,6 +181,18 @@ class Theme {
     static _ToastGui   := 0
     static _ToastTimer := 0
 
+    ; Overflow hover tooltip state
+    static _GuiRegistry      := Map()
+    static _ControlRegistry  := Map()
+    static _HoverHooked      := false
+    static _HoverTipGui      := 0
+    static _HoverTipKey      := ""
+    static _HoverTipGuiOwner := 0
+    static _HoverTimerFn     := 0
+    static _HoverWatchFn     := 0
+    static _LastMouseX       := -99999
+    static _LastMouseY       := -99999
+
     static Init(themeCfg := "") {
         this.Corners            := "rounded"
         this.AccentBorder       := true
@@ -213,6 +233,7 @@ class Theme {
         }
 
         this.ApplyAppDarkMode()
+        this._EnsureHoverHooks()
     }
 
     static _ApplyPaletteMap(pal) {
@@ -256,6 +277,8 @@ class Theme {
         g.BackColor := this.BG_DARK
         g.SetFont("s10 c" this.TEXT, "Segoe UI")
         this.ApplyWindowChrome(g.Hwnd)
+        this._GuiRegistry[g.Hwnd] := true
+        this._EnsureHoverHooks()
         return g
     }
 
@@ -398,7 +421,339 @@ class Theme {
         }
     }
 
-    ; --- 4. DISPLAY WORK-AREA, URI ENCODING & ENV HELPERS ---
+    ; --- 4. AUTOMATIC OVERFLOW HOVER TOOLTIPS ---
+
+    static _EnsureHoverHooks() {
+        if this._HoverHooked
+            return
+        this._HoverHooked := true
+        OnMessage(0x0200, (wParam, lParam, msg, hwnd) => this._OnMouseMove(hwnd))
+        OnMessage(0x0201, (*) => this.HideHoverTip())
+        OnMessage(0x0100, (*) => this.HideHoverTip())
+    }
+
+    static RegisterControl(guiHwnd, ctrl, ctrlType) {
+        if !guiHwnd || !IsObject(ctrl)
+            return
+        this._GuiRegistry[guiHwnd] := true
+        this._ControlRegistry[ctrl.Hwnd] := {
+            guiHwnd: guiHwnd,
+            ctrl:    ctrl,
+            type:    StrLower(Trim(String(ctrlType)))
+        }
+    }
+
+    static UnregisterGui(guiHwnd) {
+        if !guiHwnd
+            return
+        if this._GuiRegistry.Has(guiHwnd)
+            this._GuiRegistry.Delete(guiHwnd)
+
+        toRemove := []
+        for cHwnd, info in this._ControlRegistry {
+            if (info.guiHwnd == guiHwnd)
+                toRemove.Push(cHwnd)
+        }
+        for _, cHwnd in toRemove
+            this._ControlRegistry.Delete(cHwnd)
+
+        if (this._HoverTipGuiOwner == guiHwnd)
+            this.HideHoverTip()
+    }
+
+    static IsTextOverflowing(hwnd, text, availW, availH := 0, multiLine := false) {
+        strTxt := String(text)
+        if (strTxt == "" || availW <= 0 || !hwnd)
+            return false
+
+        hdc := DllCall("GetDC", "ptr", hwnd, "ptr")
+        if !hdc
+            return false
+        hOldFont := 0
+        try {
+            hFont := SendMessage(0x0031, 0, 0, hwnd) ; WM_GETFONT
+            if hFont
+                hOldFont := DllCall("SelectObject", "ptr", hdc, "ptr", hFont, "ptr")
+
+            rc := Buffer(16, 0)
+            if !multiLine {
+                ; DT_CALCRECT (0x400) | DT_NOPREFIX (0x800) | DT_SINGLELINE (0x20) = 0x0C20
+                DllCall("DrawTextW", "ptr", hdc, "wstr", strTxt, "int", -1, "ptr", rc.Ptr, "uint", 0x0C20)
+                reqW := NumGet(rc, 8, "int")
+                return reqW > availW
+            } else {
+                ; DT_CALCRECT (0x400) | DT_NOPREFIX (0x800) | DT_WORDBREAK (0x10) = 0x0C10
+                NumPut("int", availW, rc, 8)
+                DllCall("DrawTextW", "ptr", hdc, "wstr", strTxt, "int", -1, "ptr", rc.Ptr, "uint", 0x0C10)
+                reqH := NumGet(rc, 12, "int")
+                return (availH > 0) && (reqH > availH)
+            }
+        } finally {
+            if hOldFont
+                DllCall("SelectObject", "ptr", hdc, "ptr", hOldFont, "ptr")
+            DllCall("ReleaseDC", "ptr", hwnd, "ptr", hdc)
+        }
+    }
+
+    static GetOverflowInfoAtPoint(winHwnd, ctrlHwnd, mx, my) {
+        if !ctrlHwnd
+            return 0
+        info := 0
+        if this._ControlRegistry.Has(ctrlHwnd) {
+            info := this._ControlRegistry[ctrlHwnd]
+        } else {
+            parentHwnd := DllCall("GetParent", "ptr", ctrlHwnd, "ptr")
+            if (parentHwnd && this._ControlRegistry.Has(parentHwnd))
+                info := this._ControlRegistry[parentHwnd]
+        }
+        if !IsObject(info)
+            return 0
+
+        cHwnd := info.ctrl.Hwnd
+        switch info.type {
+            case "listview":
+                pt := Buffer(8, 0)
+                NumPut("int", mx, "int", my, pt, 0)
+                DllCall("ScreenToClient", "ptr", cHwnd, "ptr", pt.Ptr)
+                cx := NumGet(pt, 0, "int")
+                cy := NumGet(pt, 4, "int")
+
+                lvhti := Buffer(24, 0)
+                NumPut("int", cx, "int", cy, lvhti, 0)
+                SendMessage(0x1039, 0, lvhti.Ptr, cHwnd) ; LVM_SUBITEMHITTEST
+                rowIdx0 := NumGet(lvhti, 12, "int")
+                colIdx0 := NumGet(lvhti, 16, "int")
+                if (rowIdx0 < 0 || colIdx0 < 0)
+                    return 0
+
+                cellTxt := ""
+                try cellTxt := info.ctrl.GetText(rowIdx0 + 1, colIdx0 + 1)
+                if (cellTxt == "")
+                    return 0
+                colW := SendMessage(0x101D, colIdx0, 0, cHwnd) ; LVM_GETCOLUMNWIDTH
+                if (InStr(cellTxt, "`n") || this.IsTextOverflowing(cHwnd, cellTxt, Max(16, colW - 14), 0, false)) {
+                    return {
+                        text:    cellTxt,
+                        key:     cHwnd "|" (rowIdx0 + 1) "|" (colIdx0 + 1),
+                        guiHwnd: info.guiHwnd
+                    }
+                }
+
+            case "edit":
+                style := 0
+                try style := WinGetStyle("ahk_id " cHwnd)
+                if (style & 0x20) ; ES_PASSWORD
+                    return 0
+                val := ""
+                try val := info.ctrl.Value
+                if (val == "")
+                    return 0
+                rc := Buffer(16, 0)
+                DllCall("GetClientRect", "ptr", cHwnd, "ptr", rc.Ptr)
+                cw := NumGet(rc, 8, "int")
+                ch := NumGet(rc, 12, "int")
+                isMulti := !!(style & 0x4) ; ES_MULTILINE
+                if isMulti {
+                    if this.IsTextOverflowing(cHwnd, val, Max(16, cw - 20), Max(16, ch - 4), true)
+                        return {text: val, key: String(cHwnd), guiHwnd: info.guiHwnd}
+                } else {
+                    if this.IsTextOverflowing(cHwnd, val, Max(16, cw - 8), 0, false)
+                        return {text: val, key: String(cHwnd), guiHwnd: info.guiHwnd}
+                }
+
+            case "text":
+                val := ""
+                try val := info.ctrl.Value
+                if (Trim(val, " `t`r`n") == "")
+                    return 0
+                rc := Buffer(16, 0)
+                DllCall("GetClientRect", "ptr", cHwnd, "ptr", rc.Ptr)
+                cw := NumGet(rc, 8, "int")
+                ch := NumGet(rc, 12, "int")
+                if (cw <= 10 || ch <= 10)
+                    return 0
+                if (ch >= 28) {
+                    if this.IsTextOverflowing(cHwnd, val, cw, ch, true)
+                        return {text: val, key: String(cHwnd), guiHwnd: info.guiHwnd}
+                } else {
+                    if (InStr(val, "`n") || this.IsTextOverflowing(cHwnd, val, cw, 0, false))
+                        return {text: val, key: String(cHwnd), guiHwnd: info.guiHwnd}
+                }
+
+            case "combobox", "dropdownlist", "ddl":
+                val := ""
+                try val := info.ctrl.Text
+                if (val == "")
+                    return 0
+                rc := Buffer(16, 0)
+                DllCall("GetClientRect", "ptr", cHwnd, "ptr", rc.Ptr)
+                cw := NumGet(rc, 8, "int")
+                if this.IsTextOverflowing(cHwnd, val, Max(16, cw - 24), 0, false)
+                    return {text: val, key: String(cHwnd), guiHwnd: info.guiHwnd}
+
+            case "button":
+                val := ""
+                try val := StrReplace(info.ctrl.Text, "&&", "&")
+                if (val == "")
+                    return 0
+                rc := Buffer(16, 0)
+                DllCall("GetClientRect", "ptr", cHwnd, "ptr", rc.Ptr)
+                cw := NumGet(rc, 8, "int")
+                if this.IsTextOverflowing(cHwnd, val, Max(16, cw - 12), 0, false)
+                    return {text: val, key: String(cHwnd), guiHwnd: info.guiHwnd}
+        }
+        return 0
+    }
+
+    static _OnMouseMove(hwnd) {
+        if !hwnd
+            return
+        rootHwnd := DllCall("GetAncestor", "ptr", hwnd, "uint", 2, "ptr") ; GA_ROOT
+        if (!rootHwnd || !this._GuiRegistry.Has(rootHwnd))
+            return
+
+        CoordMode("Mouse", "Screen")
+        MouseGetPos(&mx, &my)
+        if (Abs(mx - this._LastMouseX) <= 3 && Abs(my - this._LastMouseY) <= 3 && IsObject(this._HoverTipGui))
+            return
+        this._LastMouseX := mx
+        this._LastMouseY := my
+
+        if IsObject(this._HoverTipGui) {
+            MouseGetPos(, , &curWin, &curCtrl, 2)
+            curHit := (curWin && this._GuiRegistry.Has(curWin) && curCtrl) ? this.GetOverflowInfoAtPoint(curWin, curCtrl, mx, my) : 0
+            if (!IsObject(curHit) || curHit.key != this._HoverTipKey)
+                this.HideHoverTip()
+        }
+
+        if (this._HoverTimerFn)
+            SetTimer(this._HoverTimerFn, 0)
+        this._HoverTimerFn := () => this._CheckHoverTip()
+        SetTimer(this._HoverTimerFn, -350)
+    }
+
+    static _CheckHoverTip() {
+        this._HoverTimerFn := 0
+        CoordMode("Mouse", "Screen")
+        MouseGetPos(&mx, &my, &winHwnd, &ctrlHwnd, 2)
+        if (!winHwnd || !this._GuiRegistry.Has(winHwnd) || !ctrlHwnd) {
+            this.HideHoverTip()
+            return
+        }
+        hit := this.GetOverflowInfoAtPoint(winHwnd, ctrlHwnd, mx, my)
+        if !IsObject(hit) {
+            this.HideHoverTip()
+            return
+        }
+        if (IsObject(this._HoverTipGui) && this._HoverTipKey == hit.key)
+            return
+        this._ShowHoverTip(hit.text, mx, my, hit.key, hit.guiHwnd)
+    }
+
+    static _ShowHoverTip(fullText, mx, my, key, ownerGuiHwnd) {
+        this.HideHoverTip()
+
+        dispTxt := (StrLen(fullText) > 1200) ? (SubStr(fullText, 1, 1200) "`r`n...(truncated)") : fullText
+        needWrap := !!InStr(dispTxt, "`n")
+
+        g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +Border")
+        g.BackColor := this.BG_SURFACE
+        g.MarginX := 10
+        g.MarginY := 8
+        g.SetFont("s9 c" this.TEXT, "Segoe UI")
+        this.ApplyWindowChrome(g.Hwnd, true)
+
+        if !needWrap {
+            g.Add("Text", "xm ym +0x80 Background" this.BG_SURFACE " c" this.TEXT, dispTxt)
+            g.Show("AutoSize Hide")
+            g.GetPos(, , &gw, &gh)
+            if (gw > 460) {
+                g.Destroy()
+                needWrap := true
+            }
+        }
+
+        if needWrap {
+            g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +Border")
+            g.BackColor := this.BG_SURFACE
+            g.MarginX := 10
+            g.MarginY := 8
+            g.SetFont("s9 c" this.TEXT, "Segoe UI")
+            this.ApplyWindowChrome(g.Hwnd, true)
+            g.Add("Text", "xm ym w440 +0x80 Background" this.BG_SURFACE " c" this.TEXT, dispTxt)
+            g.Show("AutoSize Hide")
+        }
+
+        prevDhw := A_DetectHiddenWindows
+        DetectHiddenWindows(true)
+        try WinGetPos(, , &physW, &physH, "ahk_id " g.Hwnd)
+        catch {
+            physW := 320
+            physH := 60
+        } finally {
+            DetectHiddenWindows(prevDhw)
+        }
+        mon := this.GetMonitorAt(mx, my)
+        MonitorGetWorkArea(mon, &mL, &mT, &mR, &mB)
+
+        tx := mx + 14
+        ty := my + 20
+        if (tx + physW > mR - 8)
+            tx := Max(mL + 8, mR - physW - 8)
+        if (ty + physH > mB - 8)
+            ty := Max(mT + 8, my - physH - 14)
+
+        WinSetTransparent(246, g.Hwnd)
+        g.Show("x" tx " y" ty " AutoSize NoActivate")
+
+        this._HoverTipGui      := g
+        this._HoverTipKey      := key
+        this._HoverTipGuiOwner := ownerGuiHwnd
+        this._HoverWatchFn     := () => this._WatchHoverTip()
+        SetTimer(this._HoverWatchFn, 180)
+    }
+
+    static _WatchHoverTip() {
+        if !IsObject(this._HoverTipGui) {
+            if (this._HoverWatchFn) {
+                SetTimer(this._HoverWatchFn, 0)
+                this._HoverWatchFn := 0
+            }
+            return
+        }
+        if (this._HoverTipGuiOwner && !WinExist("ahk_id " this._HoverTipGuiOwner)) {
+            this.HideHoverTip()
+            return
+        }
+        CoordMode("Mouse", "Screen")
+        MouseGetPos(&mx, &my, &winHwnd, &ctrlHwnd, 2)
+        if (!winHwnd || !this._GuiRegistry.Has(winHwnd) || !ctrlHwnd) {
+            this.HideHoverTip()
+            return
+        }
+        hit := this.GetOverflowInfoAtPoint(winHwnd, ctrlHwnd, mx, my)
+        if (!IsObject(hit) || hit.key != this._HoverTipKey)
+            this.HideHoverTip()
+    }
+
+    static HideHoverTip() {
+        if (this._HoverTimerFn) {
+            SetTimer(this._HoverTimerFn, 0)
+            this._HoverTimerFn := 0
+        }
+        if (this._HoverWatchFn) {
+            SetTimer(this._HoverWatchFn, 0)
+            this._HoverWatchFn := 0
+        }
+        if IsObject(this._HoverTipGui) {
+            try this._HoverTipGui.Destroy()
+            this._HoverTipGui := 0
+        }
+        this._HoverTipKey      := ""
+        this._HoverTipGuiOwner := 0
+    }
+
+    ; --- 5. DISPLAY WORK-AREA, URI ENCODING & ENV HELPERS ---
 
     static GetMonitorAt(x, y) {
         Loop MonitorGetCount() {
