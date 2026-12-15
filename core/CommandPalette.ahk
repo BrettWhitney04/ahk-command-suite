@@ -21,9 +21,17 @@ class CommandPalette {
     static OnDocumentsDirChange := 0  ; Callback invoked when user changes/resets default folder
     static SearchAliases   := Map()   ; Lowercase alias -> directory path for %alias: quick switch
     static _AliasOrder     := []      ; Primary aliases listed in the %: folder picker GUI
-    static UsagePath       := ""      ; Optional gitignored JSON file for command/hotstring frequency
-    static UsageStats      := Map()   ; Usage key ("CMD|Name" / "HS|Trigger") -> execution count
-    static MaxFrequent     := 12      ; Max entries displayed inside ★ Frequently Used folder
+    static UsagePath         := ""      ; Optional gitignored JSON file for command/hotstring frequency
+    static UsageStats        := Map()   ; Usage key ("CMD|Name" / "HS|Trigger") -> execution count
+    static MaxFrequent       := 12      ; Max entries displayed inside ★ Frequently Used folder
+    static LocalSettingsPath := ""      ; Path to gitignored config/local.json for palette layout
+    static OnOpenConfig      := 0       ; Callback invoked when clicking Configure button
+    static FolderOrder       := []      ; Custom folder ordering
+    static HiddenFolders     := Map()   ; folderPath -> 1
+    static HiddenItems       := Map()   ; "KIND|Name" -> 1
+    static PinnedItems       := []      ; Ordered list of "KIND|Name"
+    static PinnedLookup      := Map()   ; "KIND|Name" -> 1
+    static FolderOverrides   := Map()   ; "KIND|Name" -> target folder path
 
     static _Gui            := 0
     static _PrevHwnd       := 0
@@ -145,16 +153,19 @@ class CommandPalette {
         g.MarginX := 14
         g.MarginY := 12
 
-        ; Header Row: Profile Badge + One-Click Profile Toggle Button
+        ; Header Row: Profile Badge + One-Click Profile Toggle Button + Configure Button
         g.SetFont("s10 Bold c" Theme.ACCENT_LIGHT, "Segoe UI")
         modeSuffix := this.IsManualProfile ? " [MANUAL]" : ""
-        g.Add("Text", "xm ym+3 w340", "AHK COMMAND SUITE  •  " StrUpper(this.ActiveProfile) " PROFILE" modeSuffix)
+        g.Add("Text", "xm ym+3 w306", "AHK COMMAND SUITE  •  " StrUpper(this.ActiveProfile) " PROFILE" modeSuffix)
 
         otherProf := (this.ActiveProfile == "work") ? "HOME" : "WORK"
-        toggleBtn := g.Add("Button", "x+10 ym w140 h24", "Switch → " otherProf)
+        toggleBtn := g.Add("Button", "x+6 ym w126 h24", "Switch → " otherProf)
         toggleBtn.OnEvent("Click", (*) => this._HandleProfileToggle())
 
-        this._CountCtrl := g.Add("Text", "x+10 ym+4 w220 Right c" Theme.TEXT_MUTED, "")
+        cfgBtn := g.Add("Button", "x+6 ym w92 h24", "Configure")
+        cfgBtn.OnEvent("Click", (*) => this._HandleOpenConfig())
+
+        this._CountCtrl := g.Add("Text", "x+6 ym+4 w178 Right c" Theme.TEXT_MUTED, "")
 
         ; Search Input ('%' Docs, '&' Recent Files, '$' Clipboard, '=' Calc/TZ/Dates/Secrets)
         g.SetFont("s12 c" Theme.TEXT, "Segoe UI")
@@ -167,7 +178,7 @@ class CommandPalette {
         this._BackBtn.OnEvent("Click", (*) => this._GoBackToFolders())
         this._BreadcrumbCtrl := g.Add("Text", "x+10 yp+4 w205 c" Theme.TEXT_MUTED, "Folders  •  Mode: ALL  [Tab]")
         g.SetFont("s8 c" Theme.TEXT_MUTED, "Segoe UI")
-        g.Add("Text", "x+6 yp+1 w423 Right c" Theme.TEXT_MUTED, "> Cmd • / HS • # Win • @ Pad • % Docs • & Rec • $ Clip • = Calc")
+        g.Add("Text", "x+6 yp+1 w423 Right c" Theme.TEXT_MUTED, "> Cmd • / HS • # Win • @ Pad • % Docs • && Rec • $ Clip • = Calc")
 
         ; Results ListView
         g.SetFont("s10 c" Theme.TEXT_SOFT, "Segoe UI")
@@ -223,6 +234,12 @@ class CommandPalette {
             this.OnToggleProfile.Call()
     }
 
+    static _HandleOpenConfig() {
+        this.Close()
+        if IsObject(this.OnOpenConfig)
+            this.OnOpenConfig.Call()
+    }
+
     static _HandleEscape() {
         ; If inside a folder with no search text, Esc backs out to Folders; otherwise closes palette
         if (this._CurrentFolder != "" && IsObject(this._SearchCtrl) && Trim(this._SearchCtrl.Value) == "") {
@@ -235,7 +252,7 @@ class CommandPalette {
     static _GoBackToFolders() {
         if (this._CurrentFolder == "")
             return
-        if (this._CurrentFolder == "__FREQ__") {
+        if (this._CurrentFolder == "__FREQ__" || this._CurrentFolder == "__PINNED__") {
             this._CurrentFolder := ""
         } else {
             lastSep := InStr(this._CurrentFolder, " / ", , -1)
@@ -243,6 +260,409 @@ class CommandPalette {
         }
         this._Populate(this._SearchCtrl.Value)
         this._SearchCtrl.Focus()
+    }
+
+    ; --- PALETTE LAYOUT CUSTOMIZATION (ORDER / HIDE / PIN / MOVE) ---
+
+    static InitLayoutConfig(cfgMap := "", localSettingsPath := "") {
+        this.LocalSettingsPath := localSettingsPath
+        this.FolderOrder := []
+        this.HiddenFolders := Map()
+        this.HiddenItems := Map()
+        this.PinnedItems := []
+        this.PinnedLookup := Map()
+        this.FolderOverrides := Map()
+
+        if !(cfgMap is Map)
+            return
+
+        if (cfgMap.Has("folderOrder") && cfgMap["folderOrder"] is Array) {
+            seenOrder := Map()
+            for _, rawF in cfgMap["folderOrder"] {
+                f := this._NormalizeSpecialOrFolder(rawF)
+                if (f != "" && !seenOrder.Has(f)) {
+                    this.FolderOrder.Push(f)
+                    seenOrder[f] := 1
+                }
+            }
+        }
+        if (cfgMap.Has("hiddenFolders") && cfgMap["hiddenFolders"] is Array) {
+            for _, rawHf in cfgMap["hiddenFolders"] {
+                hf := this._NormalizeSpecialOrFolder(rawHf)
+                if (hf != "")
+                    this.HiddenFolders[hf] := 1
+            }
+        }
+        if (cfgMap.Has("hiddenItems") && cfgMap["hiddenItems"] is Array) {
+            for _, rawHi in cfgMap["hiddenItems"] {
+                hi := Trim(String(rawHi))
+                if (hi != "" && hi != "CMD|Command Palette: Configure Layout & Folders...")
+                    this.HiddenItems[hi] := 1
+            }
+        }
+        if (cfgMap.Has("pinnedItems") && cfgMap["pinnedItems"] is Array) {
+            for _, rawPin in cfgMap["pinnedItems"] {
+                pk := Trim(String(rawPin))
+                if (pk != "" && !this.PinnedLookup.Has(pk)) {
+                    this.PinnedItems.Push(pk)
+                    this.PinnedLookup[pk] := 1
+                }
+            }
+        }
+        if (cfgMap.Has("folderOverrides") && cfgMap["folderOverrides"] is Map) {
+            for k, v in cfgMap["folderOverrides"] {
+                cleanK := Trim(String(k))
+                cleanV := Trim(String(v))
+                if (cleanK != "" && cleanV != "")
+                    this.FolderOverrides[cleanK] := this._NormalizeFolderPath(cleanV)
+            }
+        }
+    }
+
+    static _NormalizeSpecialOrFolder(raw) {
+        s := Trim(String(raw))
+        if (s == "")
+            return ""
+        if (s == "★ Frequently Used" || s == "__FREQ__")
+            return "★ Frequently Used"
+        if (s == "Open Windows")
+            return "Open Windows"
+        return this._NormalizeFolderPath(s)
+    }
+
+    static ExportLayoutConfig() {
+        orderArr := []
+        for _, f in this.FolderOrder
+            orderArr.Push(f)
+
+        hfArr := []
+        for f, _ in this.HiddenFolders
+            hfArr.Push(f)
+
+        hiArr := []
+        for k, _ in this.HiddenItems
+            hiArr.Push(k)
+
+        pinArr := []
+        for _, k in this.PinnedItems
+            pinArr.Push(k)
+
+        ovMap := Map()
+        for k, v in this.FolderOverrides
+            ovMap[k] := v
+
+        return Map(
+            "folderOrder",     orderArr,
+            "hiddenFolders",   hfArr,
+            "hiddenItems",     hiArr,
+            "pinnedItems",     pinArr,
+            "folderOverrides", ovMap
+        )
+    }
+
+    static SaveLayoutConfig() {
+        if (this.LocalSettingsPath == "")
+            return false
+        localCfg := Map()
+        if FileExist(this.LocalSettingsPath) {
+            try {
+                loaded := Json.LoadFile(this.LocalSettingsPath)
+                if (loaded is Map)
+                    localCfg := loaded
+            }
+        }
+        localCfg["palette"] := this.ExportLayoutConfig()
+        try {
+            SplitPath(this.LocalSettingsPath, , &dir)
+            if (dir != "" && !DirExist(dir))
+                DirCreate(dir)
+            Json.SaveFile(this.LocalSettingsPath, localCfg, 2)
+            try NotifyInternalFileWrite(this.LocalSettingsPath)
+            return true
+        } catch as err {
+            Theme.ShowToast("Could not save palette config: " err.Message, 2200, Theme.DANGER)
+        }
+        return false
+    }
+
+    static ResetLayoutConfig(saveNow := true) {
+        this.FolderOrder := []
+        this.HiddenFolders := Map()
+        this.HiddenItems := Map()
+        this.PinnedItems := []
+        this.PinnedLookup := Map()
+        this.FolderOverrides := Map()
+        if saveNow
+            this.SaveLayoutConfig()
+    }
+
+    static MakeItemKey(kind, name) {
+        return StrUpper(Trim(String(kind))) "|" Trim(String(name))
+    }
+
+    static GetEffectiveCategory(kind, name, defaultCat, effectiveMode := "ALL") {
+        key := this.MakeItemKey(kind, name)
+        if this.FolderOverrides.Has(key)
+            return this.FolderOverrides[key]
+        normCat := this._NormalizeFolderPath(defaultCat)
+        if (StrUpper(String(kind)) == "HS" && effectiveMode == "ALL" && normCat != "Hotstrings" && SubStr(normCat, 1, 13) != "Hotstrings / ")
+            return "Hotstrings / " normCat
+        return normCat
+    }
+
+    static IsFolderHidden(folderPath) {
+        if (folderPath == "__FREQ__" || folderPath == "★ Frequently Used")
+            return this.HiddenFolders.Has("★ Frequently Used")
+        if (folderPath == "Open Windows")
+            return this.HiddenFolders.Has("Open Windows")
+        norm := this._NormalizeFolderPath(folderPath)
+        if this.HiddenFolders.Has(norm)
+            return true
+        parts := StrSplit(norm, " / ")
+        prefix := ""
+        for idx, seg in parts {
+            prefix .= (idx > 1 ? " / " : "") seg
+            if this.HiddenFolders.Has(prefix)
+                return true
+        }
+        return false
+    }
+
+    static IsItemHidden(kind, name, effectiveCat := "") {
+        key := this.MakeItemKey(kind, name)
+        if (key == "CMD|Command Palette: Configure Layout & Folders...")
+            return false
+        if this.HiddenItems.Has(key)
+            return true
+        if (effectiveCat != "" && this.IsFolderHidden(effectiveCat))
+            return true
+        return false
+    }
+
+    static IsItemPinned(kind, name) {
+        return this.PinnedLookup.Has(this.MakeItemKey(kind, name))
+    }
+
+    static TogglePinItem(kind, name, saveNow := true) {
+        key := this.MakeItemKey(kind, name)
+        if this.PinnedLookup.Has(key) {
+            this.PinnedLookup.Delete(key)
+            idx := this.PinnedItems.Length
+            while (idx >= 1) {
+                if (this.PinnedItems[idx] == key)
+                    this.PinnedItems.RemoveAt(idx)
+                idx -= 1
+            }
+            if saveNow
+                this.SaveLayoutConfig()
+            return false
+        }
+        if this.HiddenItems.Has(key)
+            this.HiddenItems.Delete(key)
+        this.PinnedLookup[key] := 1
+        this.PinnedItems.Push(key)
+        if saveNow
+            this.SaveLayoutConfig()
+        return true
+    }
+
+    static ToggleHideItem(kind, name, saveNow := true) {
+        key := this.MakeItemKey(kind, name)
+        if (key == "CMD|Command Palette: Configure Layout & Folders...") {
+            Theme.ShowToast("Cannot hide Configure Layout", 1600, Theme.WARNING)
+            return false
+        }
+        if this.HiddenItems.Has(key) {
+            this.HiddenItems.Delete(key)
+            isNowHidden := false
+        } else {
+            this.HiddenItems[key] := 1
+            if this.PinnedLookup.Has(key) {
+                this.PinnedLookup.Delete(key)
+                idx := this.PinnedItems.Length
+                while (idx >= 1) {
+                    if (this.PinnedItems[idx] == key)
+                        this.PinnedItems.RemoveAt(idx)
+                    idx -= 1
+                }
+            }
+            isNowHidden := true
+        }
+        if saveNow
+            this.SaveLayoutConfig()
+        return isNowHidden
+    }
+
+    static ToggleHideFolder(folderPath, saveNow := true) {
+        norm := this._NormalizeSpecialOrFolder(folderPath)
+        if (norm == "")
+            return false
+        if this.HiddenFolders.Has(norm) {
+            this.HiddenFolders.Delete(norm)
+            isNowHidden := false
+        } else {
+            this.HiddenFolders[norm] := 1
+            isNowHidden := true
+        }
+        if saveNow
+            this.SaveLayoutConfig()
+        return isNowHidden
+    }
+
+    static SetItemFolderOverride(kind, name, newFolder, saveNow := true) {
+        key := this.MakeItemKey(kind, name)
+        clean := Trim(String(newFolder))
+        if (clean == "") {
+            if this.FolderOverrides.Has(key)
+                this.FolderOverrides.Delete(key)
+        } else {
+            this.FolderOverrides[key] := this._NormalizeFolderPath(clean)
+        }
+        if saveNow
+            this.SaveLayoutConfig()
+    }
+
+    static GetDefaultPreferredOrder() {
+        return [
+            "Work & Support", "Home", "Network", "Windows & Layout", "Clipboard, Files & Text", "Hotstrings", "Suite & Settings",
+            "Bookmarks", "Open Windows",
+            "Work & Support / Ticket Timer", "Work & Support / Scratchpad & Queues",
+            "Work & Support / Helpdesk & Macros", "Work & Support / Work Apps & Cleanup",
+            "Windows & Layout / Workspaces", "Windows & Layout / FancyZones",
+            "Windows & Layout / FancyZones / Zone Presets", "Windows & Layout / Window Controls",
+            "Clipboard, Files & Text / Documents Search (%)", "Clipboard, Files & Text / Clipboard & OCR",
+            "Clipboard, Files & Text / Text & Utilities",
+            "Hotstrings / Greetings & Sign-Offs", "Hotstrings / Support Responses", "Hotstrings / Dynamic Notes & Internal",
+            "Hotstrings / Date & Time",
+            "Bookmarks / Pinned Folders",
+            "Suite & Settings / Diagnostics", "Suite & Settings / Power & System", "Suite & Settings / Suite Tools", "Suite & Settings / Color Themes",
+            "Greetings & Sign-Offs", "Support Responses", "Dynamic Notes & Internal",
+            "Date & Time", "Scratchpad History"
+        ]
+    }
+
+    static _GetParentFolderPath(folderPath) {
+        sep := InStr(folderPath, " / ", , -1)
+        return sep ? SubStr(folderPath, 1, sep - 1) : ""
+    }
+
+    static _SortFolderPathsByRule(paths) {
+        ordered := []
+        seen := Map()
+        pathMap := Map()
+        for _, p in paths
+            pathMap[p] := 1
+
+        for _, pCat in this.FolderOrder {
+            if (pathMap.Has(pCat) && !seen.Has(pCat)) {
+                ordered.Push(pCat)
+                seen[pCat] := true
+            }
+        }
+        for _, pCat in this.GetDefaultPreferredOrder() {
+            if (pathMap.Has(pCat) && !seen.Has(pCat)) {
+                ordered.Push(pCat)
+                seen[pCat] := true
+            }
+        }
+
+        remaining := []
+        for p, _ in pathMap {
+            if !seen.Has(p)
+                remaining.Push(p)
+        }
+        nRem := remaining.Length
+        i := 2
+        while (i <= nRem) {
+            cur := remaining[i]
+            j := i - 1
+            while (j >= 1 && StrCompare(remaining[j], cur, "Logical") > 0) {
+                remaining[j + 1] := remaining[j]
+                j -= 1
+            }
+            remaining[j + 1] := cur
+            i += 1
+        }
+        for _, p in remaining
+            ordered.Push(p)
+        return ordered
+    }
+
+    static GetOrderedSiblingFolders(parentPath := "", includeHidden := false) {
+        normParent := (parentPath == "") ? "" : this._NormalizeFolderPath(parentPath)
+        prefix := (normParent == "") ? "" : (normParent " / ")
+        prefixLen := StrLen(prefix)
+
+        siblingSet := Map()
+        addCatPrefixes := (catPath) => (
+            (catPath != "" && (normParent == "" || SubStr(catPath, 1, prefixLen) == prefix))
+                ? this._CollectChildFromFullPath(catPath, normParent, prefixLen, siblingSet)
+                : ""
+        )
+
+        for _, cmd in this.Commands
+            addCatPrefixes(this.GetEffectiveCategory("CMD", cmd.name, cmd.category, "ALL"))
+        for _, hs in HotstringEngine.Entries
+            addCatPrefixes(this.GetEffectiveCategory("HS", hs.trigger, hs.category, "ALL"))
+        for _, fPath in this.FolderOverrides
+            addCatPrefixes(this._NormalizeFolderPath(fPath))
+        if (normParent == "")
+            siblingSet["Open Windows"] := 1
+
+        candidates := []
+        for fPath, _ in siblingSet {
+            if (!includeHidden && this.IsFolderHidden(fPath))
+                continue
+            candidates.Push(fPath)
+        }
+        return this._SortFolderPathsByRule(candidates)
+    }
+
+    static _CollectChildFromFullPath(fullPath, normParent, prefixLen, targetSet) {
+        if (normParent != "" && fullPath == normParent)
+            return
+        rem := SubStr(fullPath, prefixLen + 1)
+        slashPos := InStr(rem, " / ")
+        childName := slashPos ? SubStr(rem, 1, slashPos - 1) : rem
+        if (childName != "")
+            targetSet[(normParent == "") ? childName : (normParent " / " childName)] := 1
+    }
+
+    static MoveFolderInOrder(folderPath, delta, saveNow := true) {
+        norm := this._NormalizeSpecialOrFolder(folderPath)
+        if (norm == "" || norm == "★ Frequently Used")
+            return false
+        parentPath := this._GetParentFolderPath(norm)
+        siblings := this.GetOrderedSiblingFolders(parentPath, true)
+        idx := 0
+        for i, s in siblings {
+            if (s == norm) {
+                idx := i
+                break
+            }
+        }
+        if (idx == 0)
+            return false
+        targetIdx := idx + delta
+        if (targetIdx < 1 || targetIdx > siblings.Length)
+            return false
+
+        tmp := siblings[idx]
+        siblings[idx] := siblings[targetIdx]
+        siblings[targetIdx] := tmp
+
+        newOrder := []
+        for _, existing in this.FolderOrder {
+            if (this._GetParentFolderPath(existing) != parentPath)
+                newOrder.Push(existing)
+        }
+        for _, s in siblings
+            newOrder.Push(s)
+        this.FolderOrder := newOrder
+
+        if saveNow
+            this.SaveLayoutConfig()
+        return true
     }
 
     ; --- USAGE TRACKING (★ Frequently Used) & NESTED FOLDER HELPERS ---
@@ -347,18 +767,25 @@ class CommandPalette {
         return joined
     }
 
-    static _SortByUsageDesc(arr) {
+    static _SortByUsageDesc(arr, prioritizePinned := false) {
         n := arr.Length
         if (n <= 1)
             return
         i := 2
         while (i <= n) {
             cur := arr[i]
+            curPin := (prioritizePinned && cur.HasProp("isPinned") && cur.isPinned) ? 1 : 0
             curCnt := this._GetUsageCount(cur)
             j := i - 1
-            while (j >= 1 && this._GetUsageCount(arr[j]) < curCnt) {
-                arr[j + 1] := arr[j]
-                j -= 1
+            while (j >= 1) {
+                jPin := (prioritizePinned && arr[j].HasProp("isPinned") && arr[j].isPinned) ? 1 : 0
+                jCnt := this._GetUsageCount(arr[j])
+                if (jPin < curPin || (jPin == curPin && jCnt < curCnt)) {
+                    arr[j + 1] := arr[j]
+                    j -= 1
+                } else {
+                    break
+                }
             }
             arr[j + 1] := cur
             i += 1
@@ -372,7 +799,8 @@ class CommandPalette {
             category: item.category,
             detail: "[" cnt "x] " item.detail,
             preview: item.preview,
-            searchText: item.searchText
+            searchText: item.searchText,
+            isPinned: item.HasProp("isPinned") ? item.isPinned : false
         }
         if item.HasProp("ref")
             clone.ref := item.ref
@@ -396,6 +824,23 @@ class CommandPalette {
             if (idx > this.MaxFrequent)
                 break
             res.Push(this._CloneForFrequent(item, this._GetUsageCount(item)))
+        }
+        return res
+    }
+
+    static _GetPinnedItemsList(allItems) {
+        if (this.PinnedItems.Length == 0)
+            return []
+        byKey := Map()
+        for _, item in allItems {
+            k := this._GetItemUsageKey(item)
+            if (k != "")
+                byKey[k] := item
+        }
+        res := []
+        for _, pk in this.PinnedItems {
+            if byKey.Has(pk)
+                res.Push(byKey[pk])
         }
         return res
     }
@@ -477,18 +922,24 @@ class CommandPalette {
         }
     }
 
-    static _CollectAllItems(effectiveMode) {
+    static _CollectAllItems(effectiveMode, includeHidden := false) {
         all := []
 
         if (effectiveMode == "ALL" || effectiveMode == "CMD") {
             for _, cmd in this.Commands {
+                effCat := this.GetEffectiveCategory("CMD", cmd.name, cmd.category, effectiveMode)
+                if (!includeHidden && this.IsItemHidden("CMD", cmd.name, effCat))
+                    continue
+                isPin := this.IsItemPinned("CMD", cmd.name)
+                det := (isPin ? "★ " : "") (cmd.shortcut != "" ? "[" cmd.shortcut "] " : "") cmd.description
                 all.Push({
                     kind: "CMD",
                     title: cmd.name,
-                    category: cmd.category,
-                    detail: (cmd.shortcut != "" ? "[" cmd.shortcut "] " : "") cmd.description,
-                    preview: cmd.name (cmd.shortcut != "" ? "   (" cmd.shortcut ")" : "") "`r`nFolder: " cmd.category (cmd.description != "" ? "`r`n`r`n" cmd.description : ""),
-                    searchText: cmd.name " " cmd.category " " cmd.shortcut " " cmd.description,
+                    category: effCat,
+                    detail: det,
+                    preview: (isPin ? "[★ Pinned] " : "") cmd.name (cmd.shortcut != "" ? "   (" cmd.shortcut ")" : "") "`r`nFolder: " effCat (cmd.description != "" ? "`r`n`r`n" cmd.description : ""),
+                    searchText: cmd.name " " effCat " " cmd.shortcut " " cmd.description,
+                    isPinned: isPin,
                     ref: cmd
                 })
             }
@@ -496,25 +947,29 @@ class CommandPalette {
 
         if (effectiveMode == "ALL" || effectiveMode == "HS") {
             for _, hs in HotstringEngine.Entries {
-                normHsCat := this._NormalizeFolderPath(hs.category)
-                hsCat := (effectiveMode == "ALL" && normHsCat != "Hotstrings" && SubStr(normHsCat, 1, 13) != "Hotstrings / ")
-                    ? ("Hotstrings / " normHsCat)
-                    : normHsCat
+                hsCat := this.GetEffectiveCategory("HS", hs.trigger, hs.category, effectiveMode)
+                if (!includeHidden && this.IsItemHidden("HS", hs.trigger, hsCat))
+                    continue
+                isPin := this.IsItemPinned("HS", hs.trigger)
+                det := (isPin ? "★ " : "") hs.description
                 all.Push({
                     kind: "HS",
                     title: hs.trigger,
                     category: hsCat,
-                    detail: hs.description,
-                    preview: "[" hs.sourceLabel " Hotstring: " hs.trigger "]`r`n" HotstringEngine.GetPreviewText(hs),
+                    detail: det,
+                    preview: "[" hs.sourceLabel " Hotstring: " hs.trigger (isPin ? "  •  ★ Pinned" : "") "]`r`n" HotstringEngine.GetPreviewText(hs),
                     searchText: hs.trigger " " hsCat " " hs.description " " hs.text,
+                    isPinned: isPin,
                     ref: hs
                 })
             }
         }
 
         if (effectiveMode == "ALL" || effectiveMode == "WIN") {
-            for _, w in this._CollectOpenWindows()
-                all.Push(w)
+            if (includeHidden || effectiveMode != "ALL" || !this.IsFolderHidden("Open Windows")) {
+                for _, w in this._CollectOpenWindows()
+                    all.Push(w)
+            }
         }
 
         if (effectiveMode == "ALL" || effectiveMode == "PAD") {
@@ -618,8 +1073,8 @@ class CommandPalette {
                         otherMatches.Push(item)
                 }
             }
-            this._SortByUsageDesc(exactMatches)
-            this._SortByUsageDesc(otherMatches)
+            this._SortByUsageDesc(exactMatches, true)
+            this._SortByUsageDesc(otherMatches, true)
             for _, m in exactMatches
                 this._Filtered.Push(m)
             for _, m in otherMatches
@@ -630,6 +1085,21 @@ class CommandPalette {
     }
 
     static _BuildFolderView(allItems, currentPath, effectiveMode) {
+        if (currentPath == "__PINNED__") {
+            this._BackBtn.Opt("-Disabled")
+            this._BreadcrumbCtrl.Value := "Folders  ›  ★ Pinned  (Mode: " effectiveMode ")"
+            this._Filtered.Push({
+                kind: "BACK",
+                title: "..  (Back to Folders)",
+                category: "Navigation",
+                detail: "Press Enter or Backspace to return to folders",
+                preview: "Return to root folder list."
+            })
+            for _, item in this._GetPinnedItemsList(allItems)
+                this._Filtered.Push(item)
+            return
+        }
+
         if (currentPath == "__FREQ__") {
             this._BackBtn.Opt("-Disabled")
             this._BreadcrumbCtrl.Value := "Folders  ›  ★ Frequently Used  (Mode: " effectiveMode ")"
@@ -648,24 +1118,47 @@ class CommandPalette {
         if (currentPath == "") {
             this._BackBtn.Opt("+Disabled")
             this._BreadcrumbCtrl.Value := "Folders  •  Mode: " effectiveMode "  [Tab]"
-            freq := this._GetFrequentItems(allItems)
-            if (freq.Length > 0) {
-                freqNames := ""
-                freqPrev := "Folder: ★ Frequently Used (" freq.Length " item" (freq.Length == 1 ? "" : "s") ")`r`n"
-                for idx, it in freq {
+
+            pinned := this._GetPinnedItemsList(allItems)
+            if (pinned.Length > 0) {
+                pinNames := ""
+                pinPrev := "Folder: ★ Pinned (" pinned.Length " item" (pinned.Length == 1 ? "" : "s") ")`r`n"
+                for idx, it in pinned {
                     if (idx <= 5)
-                        freqNames .= (idx > 1 ? ", " : "") it.title
+                        pinNames .= (idx > 1 ? ", " : "") it.title
                     if (idx <= 8)
-                        freqPrev .= "  • " it.title "  (" this._GetUsageCount(it) "×)`r`n"
+                        pinPrev .= "  • " it.title "`r`n"
                 }
                 this._Filtered.Push({
                     kind: "DIR",
-                    title: "★ Frequently Used",
-                    category: freq.Length " item" (freq.Length == 1 ? "" : "s"),
-                    detail: freqNames,
-                    preview: RTrim(freqPrev, "`r`n"),
-                    folderName: "__FREQ__"
+                    title: "★ Pinned",
+                    category: pinned.Length " item" (pinned.Length == 1 ? "" : "s"),
+                    detail: pinNames,
+                    preview: RTrim(pinPrev, "`r`n"),
+                    folderName: "__PINNED__"
                 })
+            }
+
+            if !this.IsFolderHidden("★ Frequently Used") {
+                freq := this._GetFrequentItems(allItems)
+                if (freq.Length > 0) {
+                    freqNames := ""
+                    freqPrev := "Folder: ★ Frequently Used (" freq.Length " item" (freq.Length == 1 ? "" : "s") ")`r`n"
+                    for idx, it in freq {
+                        if (idx <= 5)
+                            freqNames .= (idx > 1 ? ", " : "") it.title
+                        if (idx <= 8)
+                            freqPrev .= "  • " it.title "  (" this._GetUsageCount(it) "×)`r`n"
+                    }
+                    this._Filtered.Push({
+                        kind: "DIR",
+                        title: "★ Frequently Used",
+                        category: freq.Length " item" (freq.Length == 1 ? "" : "s"),
+                        detail: freqNames,
+                        preview: RTrim(freqPrev, "`r`n"),
+                        folderName: "__FREQ__"
+                    })
+                }
             }
         } else {
             this._BackBtn.Opt("-Disabled")
@@ -681,25 +1174,6 @@ class CommandPalette {
                 preview: "Return to " parentLabel "."
             })
         }
-
-        preferredOrder := [
-            "Work & Support", "Home", "Network", "Windows & Layout", "Clipboard, Files & Text", "Hotstrings", "Suite & Settings",
-            "Bookmarks", "Open Windows",
-            "Work & Support / Ticket Timer", "Work & Support / Scratchpad & Queues",
-            "Work & Support / Helpdesk & Macros", "Work & Support / Work Apps & Cleanup",
-            "Windows & Layout / Workspaces", "Windows & Layout / FancyZones",
-            "Windows & Layout / FancyZones / Zone Presets", "Windows & Layout / Window Controls",
-            "Clipboard, Files & Text / Documents Search (%)", "Clipboard, Files & Text / Clipboard & OCR",
-            "Clipboard, Files & Text / Text & Utilities",
-            "Hotstrings / Greetings & Sign-Offs", "Hotstrings / Support Responses", "Hotstrings / Dynamic Notes & Internal",
-            
-            "Hotstrings / Date & Time",
-            "Bookmarks / Pinned Folders",
-            "Suite & Settings / Diagnostics", "Suite & Settings / Power & System", "Suite & Settings / Suite Tools", "Suite & Settings / Color Themes",
-            "Greetings & Sign-Offs", "Support Responses", "Dynamic Notes & Internal",
-            
-            "Date & Time", "Scratchpad History"
-        ]
 
         prefix := (currentPath == "") ? "" : (currentPath " / ")
         prefixLen := StrLen(prefix)
@@ -726,8 +1200,14 @@ class CommandPalette {
 
         orderedFolders := []
         seen := Map()
-        for _, pCat in preferredOrder {
-            if childGroups.Has(pCat) {
+        for _, pCat in this.FolderOrder {
+            if (childGroups.Has(pCat) && !seen.Has(pCat)) {
+                orderedFolders.Push(pCat)
+                seen[pCat] := true
+            }
+        }
+        for _, pCat in this.GetDefaultPreferredOrder() {
+            if (childGroups.Has(pCat) && !seen.Has(pCat)) {
                 orderedFolders.Push(pCat)
                 seen[pCat] := true
             }

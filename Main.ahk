@@ -55,6 +55,7 @@ DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 #Include modules\HotkeySheet.ahk
 #Include modules\ProcessKiller.ahk
 #Include modules\BackupManager.ahk
+#Include modules\PaletteConfig.ahk
 #Include modules\Utilities.ahk
 
 #Include profiles\Home.ahk
@@ -120,6 +121,7 @@ InitSuite() {
     docsDir := (profileCfg is Map && profileCfg.Has("documentsDir")) ? String(profileCfg["documentsDir"]) : ""
     searchDirs := (profileCfg is Map && profileCfg.Has("searchDirs")) ? profileCfg["searchDirs"] : ""
     CommandPalette.Init(ActiveProfile, IsManualProfile, docsDir, searchDirs, SuiteDir "\config\palette_usage.json")
+    CommandPalette.InitLayoutConfig(Settings.Has("palette") ? Settings["palette"] : "", LocalSettingsPath)
     CommandPalette.OnToggleProfile := (*) => ToggleProfile()
     CommandPalette.OnDocumentsDirChange := (newDir) => SaveLocalDocumentsDir(newDir)
 
@@ -161,6 +163,7 @@ InitSuite() {
     ProcessKiller.Init()
     BackupManager.Init(SuiteDir)
     BackupManager.OnRequestReload := (*) => SafeReload()
+    PaletteConfig.Init()
     Utilities.Init(ActiveProfile)
 
     ; 5. Active Machine Profile (Home vs Work)
@@ -368,6 +371,7 @@ ResolveMxAction(actionName, activeProfile) {
         case "process_killer":        return (*) => ProcessKiller.Open()
         case "kill_hung_app":         return (*) => ProcessKiller.KillForegroundApp()
         case "backup_export":         return (*) => BackupManager.OpenExportDialog()
+        case "palette_config":        return (*) => PaletteConfig.Open()
         case "hotkey_sheet":          return (*) => HotkeySheet.Toggle()
         case "crash_log":             return (*) => Diagnostics.OpenErrorLogViewer()
         case "usage_analytics":       return (*) => UsageTracker.OpenDashboard()
@@ -641,6 +645,7 @@ SetupTrayMenu() {
     powerMenu.Add("Sleep PC...", (*) => PowerActions.SleepPc())
     layoutMenu.Add("Power && System", powerMenu)
 
+    layoutMenu.Add("Configure Command Palette...", (*) => PaletteConfig.Open())
     layoutMenu.Add("Reset Frequently Used Stats", (*) => CommandPalette.ClearUsageStats())
     tray.Add("Layouts && Appearance", layoutMenu)
 
