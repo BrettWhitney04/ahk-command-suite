@@ -72,8 +72,14 @@ Global LocalSettingsPath := SuiteDir "\config\local.json"
 Global Settings          := Map()
 Global ActiveProfile     := "home"
 Global IsManualProfile   := false
+Global DisabledModules   := Map()
 Global WatchedFiles      := Map()
 Global EditNotified      := false
+
+IsModuleEnabled(modId) {
+    Global DisabledModules
+    return !DisabledModules.Has(StrLower(Trim(String(modId))))
+}
 
 InitSuite()
 
@@ -84,7 +90,7 @@ InitSuite()
 ; ==============================================================================
 
 InitSuite() {
-    Global SuiteDir, SettingsPath, LocalSettingsPath, Settings, ActiveProfile, IsManualProfile
+    Global SuiteDir, SettingsPath, LocalSettingsPath, Settings, ActiveProfile, IsManualProfile, DisabledModules
 
     try {
         Settings := Json.LoadFile(SettingsPath)
@@ -108,6 +114,15 @@ InitSuite() {
     Theme.Init(Settings.Has("theme") ? Settings["theme"] : "")
     FocusGuard.Init(Settings.Has("focusGuard") ? Settings["focusGuard"] : "")
 
+    DisabledModules := Map()
+    if (Settings.Has("disabledModules") && Settings["disabledModules"] is Array) {
+        for _, mId in Settings["disabledModules"] {
+            cleanMod := StrLower(Trim(String(mId)))
+            if (cleanMod != "")
+                DisabledModules[cleanMod] := 1
+        }
+    }
+
     ActiveProfile := DetectProfile(Settings, &IsManualProfile)
     profileCfg := GetProfileConfig(Settings, ActiveProfile)
     repoUrl := (Settings.Has("suite") && Settings["suite"] is Map && Settings["suite"].Has("repoUrl"))
@@ -127,51 +142,80 @@ InitSuite() {
     CommandPalette.OnDocumentsDirChange := (newDir) => SaveLocalDocumentsDir(newDir)
 
     ; 2. Hotstring Engine & Ctrl+Alt+A Manager (loads shared, work, and optional local JSON)
-    HotstringEngine.Init(
-        ActiveProfile,
-        SuiteDir "\config\hotstrings\shared.json",
-        SuiteDir "\config\hotstrings\work.json",
-        SuiteDir "\config\hotstrings\local.json",
-        repoUrl
-    )
+    if IsModuleEnabled("hotstring_engine") {
+        HotstringEngine.Init(
+            ActiveProfile,
+            SuiteDir "\config\hotstrings\shared.json",
+            SuiteDir "\config\hotstrings\work.json",
+            SuiteDir "\config\hotstrings\local.json",
+            repoUrl
+        )
+    }
 
     ; 3. FancyZones Engine & Visual Workspace Launcher
-    fzCfg := Settings.Has("fancyZones") ? Settings["fancyZones"] : Map()
-    FancyZones.Init(fzCfg, SettingsPath)
-    wsRel := (Settings.Has("suite") && Settings["suite"] is Map && Settings["suite"].Has("workspacesPath") && Settings["suite"]["workspacesPath"] != "")
-        ? Theme.ExpandEnvVars(String(Settings["suite"]["workspacesPath"]))
-        : "config\workspaces.json"
-    wsPath := RegExMatch(wsRel, "^[A-Za-z]:\\") ? wsRel : (SuiteDir "\" wsRel)
-    WorkspaceLauncher.Init(wsPath)
+    if IsModuleEnabled("fancy_zones") {
+        fzCfg := Settings.Has("fancyZones") ? Settings["fancyZones"] : Map()
+        FancyZones.Init(fzCfg, SettingsPath)
+    }
+    if IsModuleEnabled("workspace_launcher") {
+        wsRel := (Settings.Has("suite") && Settings["suite"] is Map && Settings["suite"].Has("workspacesPath") && Settings["suite"]["workspacesPath"] != "")
+            ? Theme.ExpandEnvVars(String(Settings["suite"]["workspacesPath"]))
+            : "config\workspaces.json"
+        wsPath := RegExMatch(wsRel, "^[A-Za-z]:\\") ? wsRel : (SuiteDir "\" wsRel)
+        WorkspaceLauncher.Init(wsPath)
+    }
 
     ; 4. Window, Clipboard, Capture, File, Network & Productivity Utilities
-    titlePrefixOnPin := (profileCfg is Map && profileCfg.Has("titlePrefixOnPin")) ? !!profileCfg["titlePrefixOnPin"] : false
-    WindowClipboard.Init(titlePrefixOnPin)
-    ClipboardHistory.Init()
-    ClipboardQueue.Init()
-    TextTransformer.Init()
-    GrammarChecker.Init()
-    ScreenOcr.Init()
-    RecentFiles.Init()
-    FileHasher.Init()
-    UrlCleaner.Init()
-    FolderBookmarks.Init(Settings, ActiveProfile, LocalSettingsPath)
-    FolderBookmarks.OnOpenVSCode := (p) => OpenFileInVSCode(p)
-    PowerActions.Init()
-    QrCodePopup.Init()
-    SecretGen.Init()
-    NetTools.Init()
-    QuickNotes.Init(SuiteDir "\config\quick_notes.json", ActiveProfile)
-    ProcessKiller.Init()
-    BackupManager.Init(SuiteDir)
-    BackupManager.OnRequestReload := (*) => SafeReload()
-    PaletteConfig.Init()
-    Utilities.Init(ActiveProfile)
+    if IsModuleEnabled("window_clipboard") {
+        titlePrefixOnPin := (profileCfg is Map && profileCfg.Has("titlePrefixOnPin")) ? !!profileCfg["titlePrefixOnPin"] : false
+        WindowClipboard.Init(titlePrefixOnPin)
+    }
+    if IsModuleEnabled("clipboard_history")
+        ClipboardHistory.Init()
+    if IsModuleEnabled("clipboard_queue")
+        ClipboardQueue.Init()
+    if IsModuleEnabled("text_transformer")
+        TextTransformer.Init()
+    if IsModuleEnabled("grammar_checker")
+        GrammarChecker.Init()
+    if IsModuleEnabled("screen_ocr")
+        ScreenOcr.Init()
+    if IsModuleEnabled("recent_files")
+        RecentFiles.Init()
+    if IsModuleEnabled("file_hasher")
+        FileHasher.Init()
+    if IsModuleEnabled("url_cleaner")
+        UrlCleaner.Init()
+    if IsModuleEnabled("folder_bookmarks") {
+        FolderBookmarks.Init(Settings, ActiveProfile, LocalSettingsPath)
+        FolderBookmarks.OnOpenVSCode := (p) => OpenFileInVSCode(p)
+    }
+    if IsModuleEnabled("power_actions")
+        PowerActions.Init()
+    if IsModuleEnabled("qr_code")
+        QrCodePopup.Init()
+    if IsModuleEnabled("secret_gen")
+        SecretGen.Init()
+    if IsModuleEnabled("net_tools")
+        NetTools.Init()
+    if IsModuleEnabled("quick_notes")
+        QuickNotes.Init(SuiteDir "\config\quick_notes.json", ActiveProfile)
+    if IsModuleEnabled("process_killer")
+        ProcessKiller.Init()
+    if IsModuleEnabled("backup_manager") {
+        BackupManager.Init(SuiteDir)
+        BackupManager.OnRequestReload := (*) => SafeReload()
+    }
+    PaletteConfig.Init(Settings.Has("disabledModules") ? Settings["disabledModules"] : "")
+    PaletteConfig.OnRequestReload := (*) => SafeReload()
+    if IsModuleEnabled("utilities")
+        Utilities.Init(ActiveProfile)
 
     ; 5. Active Machine Profile (Home vs Work)
     if (ActiveProfile == "work") {
         WorkProfile.Init(profileCfg, SuiteDir)
-        QuickNotes.OnSendToCareerLog := (*) => WorkProfile.ToggleCareerLog()
+        if IsModuleEnabled("quick_notes")
+            QuickNotes.OnSendToCareerLog := (*) => WorkProfile.ToggleCareerLog()
     } else
         HomeProfile.Init(profileCfg)
 
@@ -184,7 +228,8 @@ InitSuite() {
     CommandPalette.RegisterCommand("Profile: Switch to " otherProf,              (*) => ToggleProfile(),                       "Suite & Settings / Suite Tools",              "",           "Toggle active profile between Home and Work for testing")
     if IsManualProfile
         CommandPalette.RegisterCommand("Profile: Reset to Auto-Detect",          (*) => SwitchProfile("auto"),                 "Suite & Settings / Suite Tools",              "",           "Return to automatic Home/Work detection via A_ComputerName")
-    CommandPalette.RegisterCommand("Hotstring Manager (Add / Edit / Delete)",    (*) => HotstringManager.Open(),                  "Suite & Settings / Suite Tools",              "Ctrl+Alt+A", "Add, edit, delete, or sync JSON hotstrings to GitHub")
+    if IsModuleEnabled("hotstring_engine")
+        CommandPalette.RegisterCommand("Hotstring Manager (Add / Edit / Delete)",    (*) => HotstringManager.Open(),                  "Suite & Settings / Suite Tools",              "Ctrl+Alt+A", "Add, edit, delete, or sync JSON hotstrings to GitHub")
     CommandPalette.RegisterCommand("Search Documents Folder (%filename)",        (*) => CommandPalette.Open("%"),                "Clipboard, Files & Text / Documents Search (%)", "%",       "Search and open forms/files from your Documents folder")
     CommandPalette.RegisterCommand("Documents Search: Change Default Folder...", (*) => CommandPalette.ChooseDocumentsDir(true),  "Clipboard, Files & Text / Documents Search (%)", "%:",      "Pick default folder for %filename search (saves to config/local.json)")
     CommandPalette.RegisterCommand("Documents Search: Reset to Default",         (*) => CommandPalette.ResetDocumentsDir(false), "Clipboard, Files & Text / Documents Search (%)", "",        "Reset %filename search folder back to Windows Documents")
@@ -215,7 +260,8 @@ InitSuite() {
 
     ; 8. System Tray Menu, Daily Unused-Tool Scheduler & Auto-Reload Watcher
     SetupTrayMenu()
-    UsageTracker.StartNudgeScheduler()
+    if IsModuleEnabled("daily_nudge")
+        UsageTracker.StartNudgeScheduler()
     if (Settings.Has("suite") && Settings["suite"] is Map && Settings["suite"].Has("autoReloadOnEdit") && Settings["suite"]["autoReloadOnEdit"])
         StartAutoReloadWatcher()
 
@@ -364,51 +410,51 @@ ResolveMxAction(actionName, activeProfile) {
         case "command_palette":       return (*) => CommandPalette.Toggle()
         case "window_switcher":       return (*) => CommandPalette.Open("#")
         case "search_documents":      return (*) => CommandPalette.Open("%")
-        case "clipboard_history":     return (*) => CommandPalette.Open("$")
-        case "clipboard_queue_toggle": return (*) => ClipboardQueue.ToggleQueueMode()
-        case "clipboard_queue_paste":  return (*) => ClipboardQueue.PasteNext()
-        case "text_transformer":      return (*) => TextTransformer.Open()
-        case "grammar_check":         return (*) => GrammarChecker.Open()
-        case "recent_files":          return (*) => RecentFiles.OpenInPalette()
-        case "file_hasher":           return (*) => FileHasher.Open()
-        case "clean_url":             return (*) => UrlCleaner.CleanFromSelectionOrClipboard()
-        case "pinned_folders":        return (*) => FolderBookmarks.OpenManager()
-        case "monitors_off":          return (*) => PowerActions.TurnOffMonitors()
-        case "lock_screen":           return (*) => PowerActions.LockScreen()
-        case "qr_code":               return (*) => QrCodePopup.OpenFromSelection()
-        case "secret_gen":            return (*) => SecretGen.OpenStudio()
-        case "net_tools":             return (*) => NetTools.Open()
-        case "screen_ocr":            return (*) => ScreenOcr.StartCapture()
-        case "quick_notes":           return (*) => QuickNotes.Toggle()
-        case "focus_mode":            return (*) => FocusGuard.ToggleManualFocus()
-        case "process_killer":        return (*) => ProcessKiller.Open()
-        case "kill_hung_app":         return (*) => ProcessKiller.KillForegroundApp()
-        case "backup_export":         return (*) => BackupManager.OpenExportDialog()
-        case "palette_config":        return (*) => PaletteConfig.Open()
-        case "hotkey_sheet":          return (*) => HotkeySheet.Toggle()
-        case "crash_log":             return (*) => Diagnostics.OpenErrorLogViewer()
-        case "usage_analytics":       return (*) => UsageTracker.OpenDashboard()
-        case "unused_tool_tip":       return (*) => UsageTracker.ShowUnusedToolNudge(true)
-        case "health_check":          return (*) => Diagnostics.OpenHealthCheck()
-        case "workspace_manager":     return (*) => WorkspaceLauncher.OpenManager()
-        case "hotstring_generator":   return (*) => HotstringManager.Open()
-        case "zone_cycle_next":       return (*) => FancyZones.CycleZone(1)
-        case "zone_cycle_prev":       return (*) => FancyZones.CycleZone(-1)
-        case "zone_cycle_preset":     return (*) => FancyZones.CyclePreset(1)
-        case "zone_preview":          return (*) => FancyZones.PreviewZones(900)
-        case "zone_swap_center":      return (*) => FancyZones.SwapWithCenter()
-        case "zone_focus_expand":     return (*) => FancyZones.ToggleFocusExpand()
-        case "center_window":         return (*) => WindowClipboard.CenterActiveWindow()
-        case "toggle_always_on_top":  return (*) => WindowClipboard.ToggleAlwaysOnTop()
-        case "toggle_click_through":  return (*) => WindowClipboard.ToggleClickThrough()
-        case "privacy_mode":          return (*) => WindowClipboard.TogglePrivacyMode()
-        case "paste_plain_text":      return (*) => WindowClipboard.PastePlainText()
-        case "clean_paste":           return (*) => WindowClipboard.PasteCleanSingleLine()
-        case "cycle_case":            return (*) => WindowClipboard.CycleSelectedCase()
-        case "format_phone":          return (*) => Utilities.FormatPhoneNumber()
-        case "mask_account":          return (*) => Utilities.MaskAccountNumber()
-        case "toggle_keep_awake":     return (activeProfile == "home") ? (*) => Utilities.ToggleKeepAwake() : ""
-        case "quick_reminder":        return (*) => Utilities.OpenReminderPrompt()
+        case "clipboard_history":      return IsModuleEnabled("clipboard_history")  ? (*) => CommandPalette.Open("$") : ""
+        case "clipboard_queue_toggle": return IsModuleEnabled("clipboard_queue")    ? (*) => ClipboardQueue.ToggleQueueMode() : ""
+        case "clipboard_queue_paste":  return IsModuleEnabled("clipboard_queue")    ? (*) => ClipboardQueue.PasteNext() : ""
+        case "text_transformer":       return IsModuleEnabled("text_transformer")   ? (*) => TextTransformer.Open() : ""
+        case "grammar_check":          return IsModuleEnabled("grammar_checker")    ? (*) => GrammarChecker.Open() : ""
+        case "recent_files":           return IsModuleEnabled("recent_files")       ? (*) => RecentFiles.OpenInPalette() : ""
+        case "file_hasher":            return IsModuleEnabled("file_hasher")        ? (*) => FileHasher.Open() : ""
+        case "clean_url":              return IsModuleEnabled("url_cleaner")        ? (*) => UrlCleaner.CleanFromSelectionOrClipboard() : ""
+        case "pinned_folders":         return IsModuleEnabled("folder_bookmarks")   ? (*) => FolderBookmarks.OpenManager() : ""
+        case "monitors_off":           return IsModuleEnabled("power_actions")      ? (*) => PowerActions.TurnOffMonitors() : ""
+        case "lock_screen":            return IsModuleEnabled("power_actions")      ? (*) => PowerActions.LockScreen() : ""
+        case "qr_code":                return IsModuleEnabled("qr_code")            ? (*) => QrCodePopup.OpenFromSelection() : ""
+        case "secret_gen":             return IsModuleEnabled("secret_gen")         ? (*) => SecretGen.OpenStudio() : ""
+        case "net_tools":              return IsModuleEnabled("net_tools")          ? (*) => NetTools.Open() : ""
+        case "screen_ocr":             return IsModuleEnabled("screen_ocr")         ? (*) => ScreenOcr.StartCapture() : ""
+        case "quick_notes":            return IsModuleEnabled("quick_notes")        ? (*) => QuickNotes.Toggle() : ""
+        case "focus_mode":             return (*) => FocusGuard.ToggleManualFocus()
+        case "process_killer":         return IsModuleEnabled("process_killer")     ? (*) => ProcessKiller.Open() : ""
+        case "kill_hung_app":          return IsModuleEnabled("process_killer")     ? (*) => ProcessKiller.KillForegroundApp() : ""
+        case "backup_export":          return IsModuleEnabled("backup_manager")     ? (*) => BackupManager.OpenExportDialog() : ""
+        case "palette_config":         return (*) => PaletteConfig.Open()
+        case "hotkey_sheet":           return (*) => HotkeySheet.Toggle()
+        case "crash_log":              return (*) => Diagnostics.OpenErrorLogViewer()
+        case "usage_analytics":        return (*) => UsageTracker.OpenDashboard()
+        case "unused_tool_tip":        return IsModuleEnabled("daily_nudge")        ? (*) => UsageTracker.ShowUnusedToolNudge(true) : ""
+        case "health_check":           return (*) => Diagnostics.OpenHealthCheck()
+        case "workspace_manager":      return IsModuleEnabled("workspace_launcher") ? (*) => WorkspaceLauncher.OpenManager() : ""
+        case "hotstring_generator":    return IsModuleEnabled("hotstring_engine")   ? (*) => HotstringManager.Open() : ""
+        case "zone_cycle_next":        return IsModuleEnabled("fancy_zones")        ? (*) => FancyZones.CycleZone(1) : ""
+        case "zone_cycle_prev":        return IsModuleEnabled("fancy_zones")        ? (*) => FancyZones.CycleZone(-1) : ""
+        case "zone_cycle_preset":      return IsModuleEnabled("fancy_zones")        ? (*) => FancyZones.CyclePreset(1) : ""
+        case "zone_preview":           return IsModuleEnabled("fancy_zones")        ? (*) => FancyZones.PreviewZones(900) : ""
+        case "zone_swap_center":       return IsModuleEnabled("fancy_zones")        ? (*) => FancyZones.SwapWithCenter() : ""
+        case "zone_focus_expand":      return IsModuleEnabled("fancy_zones")        ? (*) => FancyZones.ToggleFocusExpand() : ""
+        case "center_window":          return IsModuleEnabled("window_clipboard")   ? (*) => WindowClipboard.CenterActiveWindow() : ""
+        case "toggle_always_on_top":   return IsModuleEnabled("window_clipboard")   ? (*) => WindowClipboard.ToggleAlwaysOnTop() : ""
+        case "toggle_click_through":   return IsModuleEnabled("window_clipboard")   ? (*) => WindowClipboard.ToggleClickThrough() : ""
+        case "privacy_mode":           return IsModuleEnabled("window_clipboard")   ? (*) => WindowClipboard.TogglePrivacyMode() : ""
+        case "paste_plain_text":       return IsModuleEnabled("window_clipboard")   ? (*) => WindowClipboard.PastePlainText() : ""
+        case "clean_paste":            return IsModuleEnabled("window_clipboard")   ? (*) => WindowClipboard.PasteCleanSingleLine() : ""
+        case "cycle_case":             return IsModuleEnabled("window_clipboard")   ? (*) => WindowClipboard.CycleSelectedCase() : ""
+        case "format_phone":           return IsModuleEnabled("utilities")          ? (*) => Utilities.FormatPhoneNumber() : ""
+        case "mask_account":           return IsModuleEnabled("utilities")          ? (*) => Utilities.MaskAccountNumber() : ""
+        case "toggle_keep_awake":      return (activeProfile == "home" && IsModuleEnabled("utilities")) ? (*) => Utilities.ToggleKeepAwake() : ""
+        case "quick_reminder":         return IsModuleEnabled("utilities")          ? (*) => Utilities.OpenReminderPrompt() : ""
         case "toggle_profile":        return (*) => ToggleProfile()
         case "volume_mute":           return (*) => Send("{Volume_Mute}")
         case "media_play_pause":      return (*) => Send("{Media_Play_Pause}")
@@ -577,48 +623,71 @@ SetupTrayMenu() {
     } else {
         homeMenu := Menu()
         homeMenu.Add("New Photo Shoot Folder", (*) => HomeProfile.CreateShootFolder())
-        keepAwakeLabel := "Keep-Awake (Caffeine)"
-        homeMenu.Add(keepAwakeLabel, (*) => Utilities.ToggleKeepAwake())
-        if Utilities.KeepAwakeOn
-            homeMenu.Check(keepAwakeLabel)
-        Utilities.OnKeepAwakeChange := (isOn) => (
-            isOn ? homeMenu.Check(keepAwakeLabel) : homeMenu.Uncheck(keepAwakeLabel),
-            A_IconTip := "AHK Command Suite | " StrUpper(ActiveProfile) modeTag " (" A_ComputerName ")" (isOn ? " [AWAKE]" : "")
-        )
+        if IsModuleEnabled("utilities") {
+            keepAwakeLabel := "Keep-Awake (Caffeine)"
+            homeMenu.Add(keepAwakeLabel, (*) => Utilities.ToggleKeepAwake())
+            if Utilities.KeepAwakeOn
+                homeMenu.Check(keepAwakeLabel)
+            Utilities.OnKeepAwakeChange := (isOn) => (
+                isOn ? homeMenu.Check(keepAwakeLabel) : homeMenu.Uncheck(keepAwakeLabel),
+                A_IconTip := "AHK Command Suite | " StrUpper(ActiveProfile) modeTag " (" A_ComputerName ")" (isOn ? " [AWAKE]" : "")
+            )
+        }
         tray.Add("Home Tools", homeMenu)
     }
 
     toolsMenu := Menu()
-    toolsMenu.Add("Hotstring Manager`tCtrl+Alt+A", (*) => HotstringManager.Open())
-    toolsMenu.Add("Recent Files (&)`tWin+Alt+R", (*) => RecentFiles.OpenInPalette())
-    toolsMenu.Add("Pinned Folders...", (*) => FolderBookmarks.OpenManager())
-    toolsMenu.Add("File Hash Verifier...", (*) => FileHasher.Open())
-    toolsMenu.Add("Clipboard History`tWin+Alt+C", (*) => CommandPalette.Open("$"))
-    toolsMenu.Add("Clipboard Queue`tWin+Shift+C", (*) => ClipboardQueue.ToggleQueueMode())
-    toolsMenu.Add("Text Transformer`tWin+Alt+T", (*) => TextTransformer.Open())
-    toolsMenu.Add("Grammar && Spell Checker`tWin+Shift+G", (*) => GrammarChecker.Open())
-    toolsMenu.Add("QR Code Popup`tWin+Alt+J", (*) => QrCodePopup.OpenFromSelection())
-    toolsMenu.Add("Secret / Password Studio...", (*) => SecretGen.OpenStudio())
-    toolsMenu.Add("Screen OCR Grab`tWin+Alt+X", (*) => ScreenOcr.StartCapture())
-    toolsMenu.Add("Quick Notes`tWin+Alt+N", (*) => QuickNotes.Toggle())
-    toolsMenu.Add("Quick Countdown Reminder", (*) => Utilities.OpenReminderPrompt())
-    toolsMenu.Add("Process Killer`tWin+Alt+K", (*) => ProcessKiller.Open())
-    toolsMenu.Add("Network && Port Checker...", (*) => NetTools.Open())
-    toolsMenu.Add("Screen-Share Privacy Mode`tWin+Alt+H", (*) => WindowClipboard.TogglePrivacyMode())
-    tray.Add("Tools && Capture", toolsMenu)
+    toolsCount := 0
+    if IsModuleEnabled("hotstring_engine")
+        toolsMenu.Add("Hotstring Manager`tCtrl+Alt+A", (*) => HotstringManager.Open()), toolsCount += 1
+    if IsModuleEnabled("recent_files")
+        toolsMenu.Add("Recent Files (&)`tWin+Alt+R", (*) => RecentFiles.OpenInPalette()), toolsCount += 1
+    if IsModuleEnabled("folder_bookmarks")
+        toolsMenu.Add("Pinned Folders...", (*) => FolderBookmarks.OpenManager()), toolsCount += 1
+    if IsModuleEnabled("file_hasher")
+        toolsMenu.Add("File Hash Verifier...", (*) => FileHasher.Open()), toolsCount += 1
+    if IsModuleEnabled("clipboard_history")
+        toolsMenu.Add("Clipboard History`tWin+Alt+C", (*) => CommandPalette.Open("$")), toolsCount += 1
+    if IsModuleEnabled("clipboard_queue")
+        toolsMenu.Add("Clipboard Queue`tWin+Shift+C", (*) => ClipboardQueue.ToggleQueueMode()), toolsCount += 1
+    if IsModuleEnabled("text_transformer")
+        toolsMenu.Add("Text Transformer`tWin+Alt+T", (*) => TextTransformer.Open()), toolsCount += 1
+    if IsModuleEnabled("grammar_checker")
+        toolsMenu.Add("Grammar && Spell Checker`tWin+Shift+G", (*) => GrammarChecker.Open()), toolsCount += 1
+    if IsModuleEnabled("qr_code")
+        toolsMenu.Add("QR Code Popup`tWin+Alt+J", (*) => QrCodePopup.OpenFromSelection()), toolsCount += 1
+    if IsModuleEnabled("secret_gen")
+        toolsMenu.Add("Secret / Password Studio...", (*) => SecretGen.OpenStudio()), toolsCount += 1
+    if IsModuleEnabled("screen_ocr")
+        toolsMenu.Add("Screen OCR Grab`tWin+Alt+X", (*) => ScreenOcr.StartCapture()), toolsCount += 1
+    if IsModuleEnabled("quick_notes")
+        toolsMenu.Add("Quick Notes`tWin+Alt+N", (*) => QuickNotes.Toggle()), toolsCount += 1
+    if IsModuleEnabled("utilities")
+        toolsMenu.Add("Quick Countdown Reminder", (*) => Utilities.OpenReminderPrompt()), toolsCount += 1
+    if IsModuleEnabled("process_killer")
+        toolsMenu.Add("Process Killer`tWin+Alt+K", (*) => ProcessKiller.Open()), toolsCount += 1
+    if IsModuleEnabled("net_tools")
+        toolsMenu.Add("Network && Port Checker...", (*) => NetTools.Open()), toolsCount += 1
+    if IsModuleEnabled("window_clipboard")
+        toolsMenu.Add("Screen-Share Privacy Mode`tWin+Alt+H", (*) => WindowClipboard.TogglePrivacyMode()), toolsCount += 1
+    if (toolsCount > 0)
+        tray.Add("Tools && Capture", toolsMenu)
 
     layoutMenu := Menu()
-    layoutMenu.Add("Workspace Layouts...", (*) => WorkspaceLauncher.OpenManager())
+    if IsModuleEnabled("workspace_launcher")
+        layoutMenu.Add("Workspace Layouts...", (*) => WorkspaceLauncher.OpenManager())
 
-    presetMenu := Menu()
-    for _, pid in FancyZones.PresetOrder {
-        p := FancyZones.Presets[pid]
-        presetMenu.Add(p.name, MakeTrayPresetHandler(pid, presetMenu))
-        if (pid == FancyZones.ActivePresetId)
-            presetMenu.Check(p.name)
+    if IsModuleEnabled("fancy_zones") {
+        presetMenu := Menu()
+        for _, pid in FancyZones.PresetOrder {
+            p := FancyZones.Presets[pid]
+            presetMenu.Add(p.name, MakeTrayPresetHandler(pid, presetMenu))
+            if (pid == FancyZones.ActivePresetId)
+                presetMenu.Check(p.name)
+        }
+        FancyZones.OnPresetChanged := (*) => RefreshTrayPresetChecks(presetMenu)
+        layoutMenu.Add("FancyZones Preset", presetMenu)
     }
-    FancyZones.OnPresetChanged := (*) => RefreshTrayPresetChecks(presetMenu)
-    layoutMenu.Add("FancyZones Preset", presetMenu)
 
     themeMenu := Menu()
     for _, tid in Theme.PresetOrder {
@@ -658,27 +727,33 @@ SetupTrayMenu() {
     diagMenu := Menu()
     diagMenu.Add("Hotkey Cheat Sheet`tWin+Alt+/", (*) => HotkeySheet.Toggle())
     diagMenu.Add("Usage Analytics...", (*) => UsageTracker.OpenDashboard())
-    diagMenu.Add("Suggest an Unused Tool", (*) => UsageTracker.ShowUnusedToolNudge(true))
-    nudgeLabel := "Daily Unused-Tool Tips"
-    diagMenu.Add(nudgeLabel, (*) => UsageTracker.ToggleDailyNudge())
-    if UsageTracker.NudgeEnabled
-        diagMenu.Check(nudgeLabel)
-    UsageTracker.OnNudgeToggle := (isOn) => (isOn ? diagMenu.Check(nudgeLabel) : diagMenu.Uncheck(nudgeLabel))
+    if IsModuleEnabled("daily_nudge") {
+        diagMenu.Add("Suggest an Unused Tool", (*) => UsageTracker.ShowUnusedToolNudge(true))
+        nudgeLabel := "Daily Unused-Tool Tips"
+        diagMenu.Add(nudgeLabel, (*) => UsageTracker.ToggleDailyNudge())
+        if UsageTracker.NudgeEnabled
+            diagMenu.Check(nudgeLabel)
+        UsageTracker.OnNudgeToggle := (isOn) => (isOn ? diagMenu.Check(nudgeLabel) : diagMenu.Uncheck(nudgeLabel))
+    }
     diagMenu.Add()
     diagMenu.Add("Crash && Error Log...", (*) => Diagnostics.OpenErrorLogViewer())
     diagMenu.Add("Suite Health Check", (*) => Diagnostics.OpenHealthCheck())
     layoutMenu.Add("Diagnostics && Stats", diagMenu)
 
-    layoutMenu.Add("Backup / Restore Setup...", (*) => BackupManager.OpenExportDialog())
+    if IsModuleEnabled("backup_manager")
+        layoutMenu.Add("Backup / Restore Setup...", (*) => BackupManager.OpenExportDialog())
 
-    powerMenu := Menu()
-    powerMenu.Add("Turn Off Monitors", (*) => PowerActions.TurnOffMonitors())
-    powerMenu.Add("Lock Screen", (*) => PowerActions.LockScreen())
-    powerMenu.Add("Empty Recycle Bin...", (*) => PowerActions.EmptyRecycleBin())
-    powerMenu.Add("Sleep PC...", (*) => PowerActions.SleepPc())
-    layoutMenu.Add("Power && System", powerMenu)
+    if IsModuleEnabled("power_actions") {
+        powerMenu := Menu()
+        powerMenu.Add("Turn Off Monitors", (*) => PowerActions.TurnOffMonitors())
+        powerMenu.Add("Lock Screen", (*) => PowerActions.LockScreen())
+        powerMenu.Add("Empty Recycle Bin...", (*) => PowerActions.EmptyRecycleBin())
+        powerMenu.Add("Sleep PC...", (*) => PowerActions.SleepPc())
+        layoutMenu.Add("Power && System", powerMenu)
+    }
 
     layoutMenu.Add("Configure Command Palette...", (*) => PaletteConfig.Open())
+    layoutMenu.Add("Suite Modules (On / Off)...", (*) => PaletteConfig.Open("MODULES"))
     layoutMenu.Add("Reset Frequently Used Stats", (*) => CommandPalette.ClearUsageStats())
     tray.Add("Layouts && Appearance", layoutMenu)
 

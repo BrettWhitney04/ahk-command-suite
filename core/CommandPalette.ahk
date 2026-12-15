@@ -32,19 +32,29 @@ class CommandPalette {
     static PinnedItems       := []      ; Ordered list of "KIND|Name"
     static PinnedLookup      := Map()   ; "KIND|Name" -> 1
     static FolderOverrides   := Map()   ; "KIND|Name" -> target folder path
+    static IsPinned          := false   ; Keep Command Palette open after executing items
+    static SavedX            := ""      ; Remembered screen X after header drag
+    static SavedY            := ""      ; Remembered screen Y after header drag
 
-    static _Gui            := 0
-    static _PrevHwnd       := 0
-    static _Filtered       := []
-    static _Mode           := "ALL"   ; ALL | CMD | HS | WIN | PAD
-    static _CurrentFolder  := ""      ; Empty = root folder list; non-empty = inside folder
-    static _SearchCtrl     := 0
-    static _ListCtrl       := 0
-    static _PreviewCtrl    := 0
-    static _BreadcrumbCtrl := 0
-    static _BackBtn        := 0
-    static _CountCtrl      := 0
-    static _SessionBangs   := Map()
+    static _Gui             := 0
+    static _PrevHwnd        := 0
+    static _Filtered        := []
+    static _Mode            := "ALL"   ; ALL | CMD | HS | WIN | PAD
+    static _ActiveTab       := "ALL"   ; STARRED | WORK | HOME | CLIP | WIN | NET | HS | ALL
+    static _TabDefs         := []
+    static _TabBtns         := []
+    static _PinBtn          := 0
+    static _HeaderTitleCtrl := 0
+    static _CurrentFolder   := ""      ; Empty = root folder list; non-empty = inside folder
+    static _SearchCtrl      := 0
+    static _ListCtrl        := 0
+    static _PreviewCtrl     := 0
+    static _BreadcrumbCtrl  := 0
+    static _BackBtn         := 0
+    static _CountCtrl       := 0
+    static _SessionBangs    := Map()
+    static _DragHooked      := false
+    static _DragPollFn      := 0
 
     static _DocCache       := []      ; Cached Documents index (refreshed once per Open or folder switch)
     static _DocCacheDir    := ""      ; Tracks which directory _DocCache currently holds
@@ -82,7 +92,16 @@ class CommandPalette {
         Hotkey("^Enter", (*) => this._ExecuteSelected(true))
         Hotkey("!Enter", (*) => this._ExecuteSelected(false, true))
         Hotkey("Tab",    (*) => this._CycleMode())
+        Hotkey("^1",     (*) => this._SelectTabByIndex(1))
+        Hotkey("^2",     (*) => this._SelectTabByIndex(2))
+        Hotkey("^3",     (*) => this._SelectTabByIndex(3))
+        Hotkey("^4",     (*) => this._SelectTabByIndex(4))
+        Hotkey("^5",     (*) => this._SelectTabByIndex(5))
+        Hotkey("^6",     (*) => this._SelectTabByIndex(6))
+        Hotkey("^7",     (*) => this._SelectTabByIndex(7))
         HotIf()
+
+        this._EnsureDragHooks()
 
         ; Backspace goes up one folder ONLY when search input is empty and inside a folder
         HotIf((*) => this.CanGoBackOnBackspace())
@@ -145,6 +164,7 @@ class CommandPalette {
             this._PrevHwnd := 0
 
         this._Mode := "ALL"
+        this._ActiveTab := "ALL"
         this._CurrentFolder := ""
         this._DocCacheDirty := true
         this._SessionBangs := Map()
@@ -153,28 +173,54 @@ class CommandPalette {
         g.MarginX := 16
         g.MarginY := 14
 
-        ; Header Row: Profile Badge + One-Click Profile Toggle Button + Configure Button
+        ; Header Row: Drag Handle Title + Pin Button + Profile Toggle + Configure Button
         g.SetFont("s11 Bold c" Theme.ACCENT_LIGHT, "Segoe UI")
         modeSuffix := this.IsManualProfile ? " [MANUAL]" : ""
-        g.Add("Text", "xm ym+3 w380", "AHK COMMAND SUITE  •  " StrUpper(this.ActiveProfile) " PROFILE" modeSuffix)
+        this._HeaderTitleCtrl := g.Add("Text", "xm ym+3 w340 +0x100", "AHK COMMAND SUITE  •  " StrUpper(this.ActiveProfile) " PROFILE" modeSuffix)
+
+        this._PinBtn := g.Add("Button", "x+8 ym w84 h28", this.IsPinned ? "Pinned " Chr(0x2713) : "Pin")
+        this._PinBtn.OnEvent("Click", (*) => this._TogglePin())
 
         otherProf := (this.ActiveProfile == "work") ? "HOME" : "WORK"
-        toggleBtn := g.Add("Button", "x+10 ym w144 h28", "Switch → " otherProf)
+        toggleBtn := g.Add("Button", "x+8 ym w136 h28", "Switch → " otherProf)
         toggleBtn.OnEvent("Click", (*) => this._HandleProfileToggle())
 
-        cfgBtn := g.Add("Button", "x+8 ym w108 h28", "Configure")
+        cfgBtn := g.Add("Button", "x+8 ym w100 h28", "Configure")
         cfgBtn.OnEvent("Click", (*) => this._HandleOpenConfig())
 
-        this._CountCtrl := g.Add("Text", "x+10 ym+5 w240 Right c" Theme.TEXT_MUTED, "")
+        this._CountCtrl := g.Add("Text", "x+8 ym+5 w208 Right +0x100 c" Theme.TEXT_MUTED, "")
 
         ; Search Input ('%' Docs, '&' Recent Files, '$' Clipboard, '=' Calc/TZ/Dates/Secrets)
         g.SetFont("s13 c" Theme.TEXT, "Segoe UI")
-        this._SearchCtrl := g.Add("Edit", "xm y+12 w900 h34 Background" Theme.BG_SURFACE " c" Theme.TEXT " -E0x200", initialQuery)
+        this._SearchCtrl := g.Add("Edit", "xm y+10 w900 h34 Background" Theme.BG_SURFACE " c" Theme.TEXT " -E0x200", initialQuery)
         try SendMessage(0x1501, 1, StrPtr("Search or browse...  (> cmds | / hs | # wins | @ pad | % docs | & rec | $ clip | = calc)"), this._SearchCtrl.Hwnd)
+
+        ; 1-Click Category Tabs Bar (Ctrl+1..Ctrl+7)
+        profTab := (this.ActiveProfile == "work")
+            ? {id: "WORK", label: "Work"}
+            : {id: "HOME", label: "Home"}
+        this._TabDefs := [
+            {id: "STARRED", label: "★ Starred",    w: 126},
+            {id: profTab.id, label: profTab.label, w: 118},
+            {id: "CLIP",    label: "Clip && Text", w: 130},
+            {id: "WIN",     label: "Windows",      w: 124},
+            {id: "NET",     label: "Files && Net", w: 124},
+            {id: "HS",      label: "Hotstrings",   w: 124},
+            {id: "ALL",     label: "All",          w: 118}
+        ]
+        this._TabBtns := []
+        g.SetFont("s9 Bold c" Theme.TEXT, "Segoe UI")
+        for idx, td in this._TabDefs {
+            posOpt := (idx == 1) ? ("xm y+8 w" td.w " h26") : ("x+6 yp w" td.w " h26")
+            tb := g.Add("Button", posOpt, td.label)
+            tb.OnEvent("Click", this._MakeTabClickHandler(td.id))
+            this._TabBtns.Push(tb)
+        }
+        this._UpdateTabButtons()
 
         ; Breadcrumb / Folder Bar + Permanent Prefix Legend
         g.SetFont("s9 Bold c" Theme.TEXT_SOFT, "Segoe UI")
-        this._BackBtn := g.Add("Button", "xm y+10 w84 h26 Disabled", "← Up")
+        this._BackBtn := g.Add("Button", "xm y+8 w84 h26 Disabled", "← Up")
         this._BackBtn.OnEvent("Click", (*) => this._GoBackToFolders())
         this._BreadcrumbCtrl := g.Add("Text", "x+10 yp+4 w320 c" Theme.TEXT_MUTED, "Folders  •  Mode: ALL  [Tab]")
         g.SetFont("s9 c" Theme.TEXT_MUTED, "Segoe UI")
@@ -182,7 +228,7 @@ class CommandPalette {
 
         ; Results ListView
         g.SetFont("s10 c" Theme.TEXT_SOFT, "Segoe UI")
-        lv := g.Add("ListView", "xm y+10 w900 r15 -Multi +LV0x10000 Background" Theme.BG_DARK " c" Theme.TEXT_SOFT " -E0x200", ["Type", "Folder / Name", "Category / Count", "Details / Shortcut"])
+        lv := g.Add("ListView", "xm y+8 w900 r14 -Multi +LV0x10000 Background" Theme.BG_DARK " c" Theme.TEXT_SOFT " -E0x200", ["Type", "Folder / Name", "Category / Count", "Details / Shortcut"])
         lv.ModifyCol(1, 64)
         lv.ModifyCol(2, 260)
         lv.ModifyCol(3, 185)
@@ -191,11 +237,11 @@ class CommandPalette {
 
         ; Live Preview Pane
         g.SetFont("s10 c" Theme.TEXT_MUTED, "Consolas")
-        this._PreviewCtrl := g.Add("Edit", "xm y+10 w900 h120 +ReadOnly +Multi +VScroll Background" Theme.BG_SURFACE " c" Theme.TEXT_SOFT " -E0x200")
+        this._PreviewCtrl := g.Add("Edit", "xm y+8 w900 h115 +ReadOnly +Multi +VScroll Background" Theme.BG_SURFACE " c" Theme.TEXT_SOFT " -E0x200")
 
         ; Footer Hints
         g.SetFont("s9 c" Theme.TEXT_MUTED, "Segoe UI")
-        g.Add("Text", "xm y+8 w900", "Enter: Open / Run / Paste   •   Ctrl+Enter: Copy / Path   •   Alt+Enter: Show File   •   Tab: Filter   •   Esc: Back / Close")
+        g.Add("Text", "xm y+8 w900", "Enter: Open / Run   •   Ctrl+Enter: Copy   •   Ctrl+1-7: Tabs   •   Drag Header: Move (Dbl-Click: Center)   •   Esc: Back / Close")
 
         this._Gui := g
 
@@ -209,12 +255,14 @@ class CommandPalette {
 
         this._Populate(initialQuery)
 
-        ; Center on the monitor containing the mouse cursor
+        ; Show at remembered drag position (if valid on-screen) or centered on cursor monitor
         g.Show("AutoSize Hide")
         g.GetPos(, , &gw, &gh)
-        Theme.GetMouseMonitorWorkArea(&mL, &mT, &mR, &mB)
-        px := mL + Max(10, ((mR - mL - gw) // 2))
-        py := mT + Max(24, ((mB - mT - gh) // 3))
+        if !this._IsSavedPosValid(gw, gh, &px, &py) {
+            Theme.GetMouseMonitorWorkArea(&mL, &mT, &mR, &mB)
+            px := mL + Max(10, ((mR - mL - gw) // 2))
+            py := mT + Max(24, ((mB - mT - gh) // 3))
+        }
         g.Show("x" px " y" py)
         this._SearchCtrl.Focus()
         if (initialQuery != "")
@@ -222,9 +270,146 @@ class CommandPalette {
     }
 
     static Close(*) {
+        if (this._DragPollFn) {
+            SetTimer(this._DragPollFn, 0)
+            this._DragPollFn := 0
+        }
         if IsObject(this._Gui) {
             try this._Gui.Destroy()
             this._Gui := 0
+        }
+        this._PinBtn := 0
+        this._HeaderTitleCtrl := 0
+        this._TabBtns := []
+    }
+
+    static _EnsureDragHooks() {
+        if this._DragHooked
+            return
+        this._DragHooked := true
+        OnMessage(0x0201, (wParam, lParam, msg, hwnd) => this._OnLButtonDown(hwnd))
+        OnMessage(0x0203, (wParam, lParam, msg, hwnd) => this._OnLButtonDblClick(hwnd))
+        OnMessage(0x00A3, (wParam, lParam, msg, hwnd) => this._OnLButtonDblClick(hwnd))
+    }
+
+    static _IsHeaderHwnd(hwnd) {
+        if !IsObject(this._Gui) || !hwnd
+            return false
+        if (IsObject(this._HeaderTitleCtrl) && hwnd == this._HeaderTitleCtrl.Hwnd)
+            return true
+        if (IsObject(this._CountCtrl) && hwnd == this._CountCtrl.Hwnd)
+            return true
+        if (hwnd == this._Gui.Hwnd) {
+            try {
+                CoordMode("Mouse", "Screen")
+                MouseGetPos(, &my)
+                WinGetPos(, &wy, , , "ahk_id " this._Gui.Hwnd)
+                return (my - wy <= 48)
+            }
+        }
+        return false
+    }
+
+    static _OnLButtonDown(hwnd) {
+        if !this._IsHeaderHwnd(hwnd)
+            return
+        PostMessage(0xA1, 2, 0, , "ahk_id " this._Gui.Hwnd)
+        if (this._DragPollFn)
+            SetTimer(this._DragPollFn, 0)
+        this._DragPollFn := () => this._CaptureDragPosition()
+        SetTimer(this._DragPollFn, 120)
+    }
+
+    static _CaptureDragPosition() {
+        if GetKeyState("LButton", "P")
+            return
+        if (this._DragPollFn) {
+            SetTimer(this._DragPollFn, 0)
+            this._DragPollFn := 0
+        }
+        if !IsObject(this._Gui)
+            return
+        try {
+            WinGetPos(&nx, &ny, , , "ahk_id " this._Gui.Hwnd)
+            this.SavedX := nx
+            this.SavedY := ny
+            this.SaveLayoutConfig()
+        }
+    }
+
+    static _OnLButtonDblClick(hwnd) {
+        if !this._IsHeaderHwnd(hwnd)
+            return
+        this.SavedX := ""
+        this.SavedY := ""
+        this.SaveLayoutConfig()
+        if IsObject(this._Gui) {
+            this._Gui.GetPos(, , &gw, &gh)
+            Theme.GetMouseMonitorWorkArea(&mL, &mT, &mR, &mB)
+            px := mL + Max(10, ((mR - mL - gw) // 2))
+            py := mT + Max(24, ((mB - mT - gh) // 3))
+            try WinMove(px, py, , , "ahk_id " this._Gui.Hwnd)
+        }
+        Theme.ShowToast("Control Panel centered", 1200, Theme.ACCENT)
+    }
+
+    static _IsSavedPosValid(gw, gh, &outX := 0, &outY := 0) {
+        if (this.SavedX == "" || this.SavedY == "")
+            return false
+        try {
+            sx := Integer(this.SavedX)
+            sy := Integer(this.SavedY)
+        } catch {
+            return false
+        }
+        testX := sx + 60
+        testY := sy + 24
+        Loop MonitorGetCount() {
+            MonitorGetWorkArea(A_Index, &mL, &mT, &mR, &mB)
+            if (testX >= mL && testX <= mR && testY >= mT && testY <= mB) {
+                outX := sx
+                outY := sy
+                return true
+            }
+        }
+        return false
+    }
+
+    static _TogglePin() {
+        this.IsPinned := !this.IsPinned
+        if IsObject(this._PinBtn)
+            this._PinBtn.Text := this.IsPinned ? ("Pinned " Chr(0x2713)) : "Pin"
+        this.SaveLayoutConfig()
+        Theme.ShowToast(
+            this.IsPinned ? "Control Panel Pinned (stays open after running tools)" : "Control Panel Unpinned",
+            1500,
+            this.IsPinned ? Theme.SUCCESS : Theme.ACCENT
+        )
+    }
+
+    static _MakeTabClickHandler(tabId) {
+        return (*) => this._SelectTab(tabId)
+    }
+
+    static _SelectTabByIndex(idx) {
+        if (idx >= 1 && idx <= this._TabDefs.Length)
+            this._SelectTab(this._TabDefs[idx].id)
+    }
+
+    static _SelectTab(tabId) {
+        this._ActiveTab := tabId
+        this._CurrentFolder := ""
+        this._UpdateTabButtons()
+        if IsObject(this._SearchCtrl) {
+            this._Populate(this._SearchCtrl.Value)
+            this._SearchCtrl.Focus()
+        }
+    }
+
+    static _UpdateTabButtons() {
+        for idx, td in this._TabDefs {
+            if (idx <= this._TabBtns.Length && IsObject(this._TabBtns[idx]))
+                this._TabBtns[idx].Text := (this._ActiveTab == td.id ? "▸ " : "") td.label
         }
     }
 
@@ -256,7 +441,9 @@ class CommandPalette {
             this._CurrentFolder := ""
         } else {
             lastSep := InStr(this._CurrentFolder, " / ", , -1)
-            this._CurrentFolder := lastSep ? SubStr(this._CurrentFolder, 1, lastSep - 1) : ""
+            newParent := lastSep ? SubStr(this._CurrentFolder, 1, lastSep - 1) : ""
+            tabRoot := this._GetTabRootFolder(this._ActiveTab)
+            this._CurrentFolder := (tabRoot != "" && newParent == tabRoot) ? "" : newParent
         }
         this._Populate(this._SearchCtrl.Value)
         this._SearchCtrl.Focus()
@@ -272,9 +459,21 @@ class CommandPalette {
         this.PinnedItems := []
         this.PinnedLookup := Map()
         this.FolderOverrides := Map()
+        this.IsPinned := false
+        this.SavedX := ""
+        this.SavedY := ""
 
         if !(cfgMap is Map)
             return
+
+        if cfgMap.Has("pinned")
+            this.IsPinned := !!cfgMap["pinned"]
+        if cfgMap.Has("posX") && (cfgMap["posX"] != "") {
+            try this.SavedX := Integer(cfgMap["posX"])
+        }
+        if cfgMap.Has("posY") && (cfgMap["posY"] != "") {
+            try this.SavedY := Integer(cfgMap["posY"])
+        }
 
         if (cfgMap.Has("folderOrder") && cfgMap["folderOrder"] is Array) {
             seenOrder := Map()
@@ -352,6 +551,9 @@ class CommandPalette {
             ovMap[k] := v
 
         return Map(
+            "pinned",          this.IsPinned,
+            "posX",            this.SavedX,
+            "posY",            this.SavedY,
             "folderOrder",     orderArr,
             "hiddenFolders",   hfArr,
             "hiddenItems",     hiArr,
@@ -392,6 +594,9 @@ class CommandPalette {
         this.PinnedItems := []
         this.PinnedLookup := Map()
         this.FolderOverrides := Map()
+        this.IsPinned := false
+        this.SavedX := ""
+        this.SavedY := ""
         if saveNow
             this.SaveLayoutConfig()
     }
@@ -1040,7 +1245,7 @@ class CommandPalette {
         allItems := this._CollectAllItems(effectiveMode)
         this._Filtered := []
 
-        ; MODE A: Empty Search -> Folder Browser (or direct list in WIN / PAD mode)
+        ; MODE A: Empty Search -> Active Category Tab / Folder Browser (or direct list in WIN / PAD mode)
         if (q == "") {
             if (effectiveMode == "WIN") {
                 this._BackBtn.Opt("+Disabled")
@@ -1052,6 +1257,13 @@ class CommandPalette {
                 this._BreadcrumbCtrl.Value := "Scratchpad History  •  Mode: PAD  [Tab]"
                 for _, item in allItems
                     this._Filtered.Push(item)
+            } else if (effectiveMode == "ALL" && this._ActiveTab == "STARRED") {
+                this._BuildStarredTabView(allItems)
+            } else if (effectiveMode == "ALL" && this._ActiveTab != "ALL") {
+                tabItems := this._FilterItemsForTab(allItems, this._ActiveTab)
+                tabRoot := this._GetTabRootFolder(this._ActiveTab)
+                effPath := (this._CurrentFolder != "") ? this._CurrentFolder : tabRoot
+                this._BuildFolderView(tabItems, effPath, effectiveMode, tabRoot)
             } else {
                 this._BuildFolderView(allItems, this._CurrentFolder, effectiveMode)
             }
@@ -1084,7 +1296,67 @@ class CommandPalette {
         this._RenderList()
     }
 
-    static _BuildFolderView(allItems, currentPath, effectiveMode) {
+    static _GetTabRootFolder(tabId) {
+        switch tabId {
+            case "WORK": return "Work & Support"
+            case "HOME": return "Home"
+            case "CLIP": return "Clipboard, Files & Text"
+            case "HS":   return "Hotstrings"
+            default:     return ""
+        }
+    }
+
+    static _MatchesTab(item, tabId) {
+        cat := this._NormalizeFolderPath(item.category)
+        switch tabId {
+            case "WORK":
+                return (cat == "Work & Support" || SubStr(cat, 1, 17) == "Work & Support / ")
+            case "HOME":
+                return (cat == "Home" || SubStr(cat, 1, 7) == "Home / ")
+            case "CLIP":
+                return (cat == "Clipboard, Files & Text" || SubStr(cat, 1, 26) == "Clipboard, Files & Text / ")
+            case "WIN":
+                return (cat == "Windows & Layout" || SubStr(cat, 1, 19) == "Windows & Layout / " || cat == "Open Windows")
+            case "NET":
+                return (cat == "Network" || SubStr(cat, 1, 10) == "Network / "
+                    || cat == "Bookmarks" || SubStr(cat, 1, 12) == "Bookmarks / "
+                    || cat == "Clipboard, Files & Text / Documents Search (%)")
+            case "HS":
+                return (item.kind == "HS" || cat == "Hotstrings" || SubStr(cat, 1, 13) == "Hotstrings / ")
+        }
+        return true
+    }
+
+    static _FilterItemsForTab(allItems, tabId) {
+        res := []
+        for _, item in allItems {
+            if this._MatchesTab(item, tabId)
+                res.Push(item)
+        }
+        return res
+    }
+
+    static _BuildStarredTabView(allItems) {
+        this._BackBtn.Opt("+Disabled")
+        this._BreadcrumbCtrl.Value := "★ Starred  •  Pinned + Frequently Used  (Ctrl+1)"
+        seen := Map()
+        for _, pItem in this._GetPinnedItemsList(allItems) {
+            k := this._GetItemUsageKey(pItem)
+            if (k != "")
+                seen[k] := true
+            this._Filtered.Push(pItem)
+        }
+        for _, fItem in this._GetFrequentItems(allItems) {
+            k := this._GetItemUsageKey(fItem)
+            if (k != "" && seen.Has(k))
+                continue
+            if (k != "")
+                seen[k] := true
+            this._Filtered.Push(fItem)
+        }
+    }
+
+    static _BuildFolderView(allItems, currentPath, effectiveMode, tabRoot := "") {
         if (currentPath == "__PINNED__") {
             this._BackBtn.Opt("-Disabled")
             this._BreadcrumbCtrl.Value := "Folders  ›  ★ Pinned  (Mode: " effectiveMode ")"
@@ -1119,47 +1391,52 @@ class CommandPalette {
             this._BackBtn.Opt("+Disabled")
             this._BreadcrumbCtrl.Value := "Folders  •  Mode: " effectiveMode "  [Tab]"
 
-            pinned := this._GetPinnedItemsList(allItems)
-            if (pinned.Length > 0) {
-                pinNames := ""
-                pinPrev := "Folder: ★ Pinned (" pinned.Length " item" (pinned.Length == 1 ? "" : "s") ")`r`n"
-                for idx, it in pinned {
-                    if (idx <= 5)
-                        pinNames .= (idx > 1 ? ", " : "") it.title
-                    if (idx <= 8)
-                        pinPrev .= "  • " it.title "`r`n"
-                }
-                this._Filtered.Push({
-                    kind: "DIR",
-                    title: "★ Pinned",
-                    category: pinned.Length " item" (pinned.Length == 1 ? "" : "s"),
-                    detail: pinNames,
-                    preview: RTrim(pinPrev, "`r`n"),
-                    folderName: "__PINNED__"
-                })
-            }
-
-            if !this.IsFolderHidden("★ Frequently Used") {
-                freq := this._GetFrequentItems(allItems)
-                if (freq.Length > 0) {
-                    freqNames := ""
-                    freqPrev := "Folder: ★ Frequently Used (" freq.Length " item" (freq.Length == 1 ? "" : "s") ")`r`n"
-                    for idx, it in freq {
+            if (this._ActiveTab == "ALL") {
+                pinned := this._GetPinnedItemsList(allItems)
+                if (pinned.Length > 0) {
+                    pinNames := ""
+                    pinPrev := "Folder: ★ Pinned (" pinned.Length " item" (pinned.Length == 1 ? "" : "s") ")`r`n"
+                    for idx, it in pinned {
                         if (idx <= 5)
-                            freqNames .= (idx > 1 ? ", " : "") it.title
+                            pinNames .= (idx > 1 ? ", " : "") it.title
                         if (idx <= 8)
-                            freqPrev .= "  • " it.title "  (" this._GetUsageCount(it) "×)`r`n"
+                            pinPrev .= "  • " it.title "`r`n"
                     }
                     this._Filtered.Push({
                         kind: "DIR",
-                        title: "★ Frequently Used",
-                        category: freq.Length " item" (freq.Length == 1 ? "" : "s"),
-                        detail: freqNames,
-                        preview: RTrim(freqPrev, "`r`n"),
-                        folderName: "__FREQ__"
+                        title: "★ Pinned",
+                        category: pinned.Length " item" (pinned.Length == 1 ? "" : "s"),
+                        detail: pinNames,
+                        preview: RTrim(pinPrev, "`r`n"),
+                        folderName: "__PINNED__"
                     })
                 }
+
+                if !this.IsFolderHidden("★ Frequently Used") {
+                    freq := this._GetFrequentItems(allItems)
+                    if (freq.Length > 0) {
+                        freqNames := ""
+                        freqPrev := "Folder: ★ Frequently Used (" freq.Length " item" (freq.Length == 1 ? "" : "s") ")`r`n"
+                        for idx, it in freq {
+                            if (idx <= 5)
+                                freqNames .= (idx > 1 ? ", " : "") it.title
+                            if (idx <= 8)
+                                freqPrev .= "  • " it.title "  (" this._GetUsageCount(it) "×)`r`n"
+                        }
+                        this._Filtered.Push({
+                            kind: "DIR",
+                            title: "★ Frequently Used",
+                            category: freq.Length " item" (freq.Length == 1 ? "" : "s"),
+                            detail: freqNames,
+                            preview: RTrim(freqPrev, "`r`n"),
+                            folderName: "__FREQ__"
+                        })
+                    }
+                }
             }
+        } else if (tabRoot != "" && currentPath == tabRoot) {
+            this._BackBtn.Opt("+Disabled")
+            this._BreadcrumbCtrl.Value := "Tab: " tabRoot "  •  Folders"
         } else {
             this._BackBtn.Opt("-Disabled")
             displayPath := StrReplace(currentPath, " / ", "  ›  ")
@@ -1318,6 +1595,8 @@ class CommandPalette {
             this._UpdatePreview(startRow)
         } else if (this._Mode == "PAD") {
             this._PreviewCtrl.Value := "No saved Scratchpad history entries yet. Save a contact in Support Scratchpad (Ctrl+Shift+Space) to search them here."
+        } else if (this._ActiveTab == "STARRED") {
+            this._PreviewCtrl.Value := "No pinned or frequently used items yet. Pin tools inside Configure or run commands to populate Starred."
         } else {
             this._PreviewCtrl.Value := "No matching commands, hotstrings, or history items."
         }
@@ -2391,7 +2670,10 @@ class CommandPalette {
         }
 
         prevHwnd := this._PrevHwnd
-        this.Close()
+        palHwnd := IsObject(this._Gui) ? this._Gui.Hwnd : 0
+        stayOpen := this.IsPinned
+        if !stayOpen
+            this.Close()
 
         ; Record execution count for ★ Frequently Used (HS records inside HotstringEngine.ExecuteEntry)
         if (!revealOnly && !(UsageTracker.StatsPath != "" && selected.kind == "HS"))
@@ -2431,11 +2713,12 @@ class CommandPalette {
             return
         }
 
-        ; Restore focus to the window the user was in before opening the palette
-        if (prevHwnd && WinExist("ahk_id " prevHwnd)) {
+        ; Restore focus to the target window (or top non-palette app when pinned) before pasting/executing
+        targetHwnd := this._FindTargetWindow(prevHwnd, palHwnd)
+        if (targetHwnd && WinExist("ahk_id " targetHwnd)) {
             try {
-                WinActivate("ahk_id " prevHwnd)
-                WinWaitActive("ahk_id " prevHwnd, , 0.5)
+                WinActivate("ahk_id " targetHwnd)
+                WinWaitActive("ahk_id " targetHwnd, , 0.5)
                 Sleep(60)
             }
         }
@@ -2447,5 +2730,30 @@ class CommandPalette {
         } else if (selected.HasProp("onEnter") && IsObject(selected.onEnter)) {
             try selected.onEnter.Call()
         }
+
+        if (stayOpen && IsObject(this._Gui) && selected.kind == "HS")
+            try this._Gui.Show("NoActivate")
+    }
+
+    static _FindTargetWindow(preferredHwnd, palHwnd := 0) {
+        if (preferredHwnd && preferredHwnd != palHwnd && WinExist("ahk_id " preferredHwnd))
+            return preferredHwnd
+        for _, hwnd in WinGetList() {
+            if (hwnd == palHwnd)
+                continue
+            try {
+                cls := WinGetClass(hwnd)
+                if (cls ~= "WorkerW|Progman|Shell_TrayWnd|AutoHotkeyGUI")
+                    continue
+                exStyle := WinGetExStyle(hwnd)
+                if (exStyle & 0x80) || (exStyle & 0x20)
+                    continue
+                if (WinGetMinMax(hwnd) == -1)
+                    continue
+                if (Trim(WinGetTitle(hwnd)) != "")
+                    return hwnd
+            }
+        }
+        return 0
     }
 }
