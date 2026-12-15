@@ -130,9 +130,13 @@ InitSuite() {
         ? String(Settings["suite"]["repoUrl"])
         : "https://github.com/BrettWhitney04/ahk-command-suite"
 
-    ; 0. Crash & Error Logger + Suite-Wide Usage Analytics (PII-free, gitignored)
+    ; 0. Crash & Error Logger + Suite-Wide Usage Analytics + Early Reload Guard
     Diagnostics.Init(SuiteDir "\config\error_log.json", SuiteDir, ActiveProfile, Settings)
     UsageTracker.Init(SuiteDir "\config\usage_stats.json", SuiteDir "\config\palette_usage.json")
+    Hotkey("^!r", (*) => SafeReload())
+    Hotkey("^!e", (*) => OpenSuiteInVSCode())
+    if (Settings.Has("suite") && Settings["suite"] is Map && Settings["suite"].Has("autoReloadOnEdit") && Settings["suite"]["autoReloadOnEdit"])
+        StartAutoReloadWatcher()
 
     ; 1. Command Palette (Ctrl+Alt+Space) with nested folders, ★ Frequently Used & %/&/$ search
     docsDir := (profileCfg is Map && profileCfg.Has("documentsDir")) ? String(profileCfg["documentsDir"]) : ""
@@ -222,9 +226,7 @@ InitSuite() {
     } else
         HomeProfile.Init(profileCfg)
 
-    ; 6. Global Suite Hotkeys, Bookmarks Hub & Palette Commands
-    Hotkey("^!r", (*) => SafeReload())
-    Hotkey("^!e", (*) => OpenSuiteInVSCode())
+    ; 6. Global Suite Bookmarks Hub & Palette Commands
     RegisterBookmarks(Settings, ActiveProfile)
 
     otherProf := (ActiveProfile == "work") ? "Home" : "Work"
@@ -261,12 +263,10 @@ InitSuite() {
     BindMacroKeys(Settings, ActiveProfile)
     HotkeySheet.Init(Settings, ActiveProfile)
 
-    ; 8. System Tray Menu, Daily Unused-Tool Scheduler & Auto-Reload Watcher
+    ; 8. System Tray Menu & Daily Unused-Tool Scheduler
     SetupTrayMenu()
     if IsModuleEnabled("daily_nudge")
         UsageTracker.StartNudgeScheduler()
-    if (Settings.Has("suite") && Settings["suite"] is Map && Settings["suite"].Has("autoReloadOnEdit") && Settings["suite"]["autoReloadOnEdit"])
-        StartAutoReloadWatcher()
 
     modeTag := IsManualProfile ? " [MANUAL]" : ""
     Theme.ShowToast(
@@ -856,8 +856,8 @@ RefreshTrayPresetChecks(menuObj) {
 
 ; ==============================================================================
 ; 6. AUTO-RELOAD FILE WATCHER
-;    Watches .ahk source files and config/*.json; validates JSON before reload
-;    and skips silent reloads while a Work Ticket Timer is running.
+;    Watches .ahk source files and config/*.json; validates JSON + AHK syntax
+;    before reload and skips silent reloads while a Work Ticket Timer is running.
 ; ==============================================================================
 
 StartAutoReloadWatcher() {
@@ -903,13 +903,19 @@ CheckSuiteUpdates() {
         if (curMod != oldMod) {
             WatchedFiles[f] := curMod
 
-            ; Validate JSON before auto-reloading so a mid-edit typo never crashes the suite
+            ; Validate JSON and .ahk syntax before auto-reloading so a mid-edit typo never stalls the suite
             if (StrLower(SubStr(f, -5)) == ".json") {
                 try {
                     Json.LoadFile(f)
                 } catch as err {
                     SplitPath(f, &fname)
                     Theme.ShowToast("JSON error in " fname " — fix before reload", 2600, Theme.DANGER)
+                    return
+                }
+            } else if (StrLower(SubStr(f, -4)) == ".ahk") {
+                if !ValidateMainAhkSyntax() {
+                    SplitPath(f, &fname)
+                    Theme.ShowToast("AHK syntax error in " fname " — reload skipped until fixed", 2600, Theme.DANGER)
                     return
                 }
             }
@@ -924,5 +930,15 @@ CheckSuiteUpdates() {
             Reload()
             return
         }
+    }
+}
+
+ValidateMainAhkSyntax() {
+    Global SuiteDir
+    try {
+        exitCode := RunWait('"' A_AhkPath '" /validate /ErrorStdOut "' SuiteDir '\Main.ahk"', SuiteDir, "Hide")
+        return (exitCode == 0)
+    } catch {
+        return true
     }
 }
