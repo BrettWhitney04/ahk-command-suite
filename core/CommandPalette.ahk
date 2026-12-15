@@ -91,6 +91,8 @@ class CommandPalette {
         Hotkey("Enter",  (*) => this._ExecuteSelected(false))
         Hotkey("^Enter", (*) => this._ExecuteSelected(true))
         Hotkey("!Enter", (*) => this._ExecuteSelected(false, true))
+        Hotkey("^Space", (*) => this._PreviewSelectedFile())
+        Hotkey("F3",     (*) => this._PreviewSelectedFile())
         Hotkey("Tab",    (*) => this._CycleMode())
         Hotkey("^1",     (*) => this._SelectTabByIndex(1))
         Hotkey("^2",     (*) => this._SelectTabByIndex(2))
@@ -241,7 +243,7 @@ class CommandPalette {
 
         ; Footer Hints
         g.SetFont("s9 c" Theme.TEXT_MUTED, "Segoe UI")
-        g.Add("Text", "xm y+8 w900", "Enter: Open / Run   •   Ctrl+Enter: Copy   •   Ctrl+1-7: Tabs   •   Drag Header: Move (Dbl-Click: Center)   •   Esc: Back / Close")
+        g.Add("Text", "xm y+8 w900", "Enter: Open / Run   •   Ctrl+Space / F3: Quick Preview   •   Ctrl+Enter: Copy   •   Ctrl+1-7: Tabs   •   Drag Header: Move")
 
         this._Gui := g
 
@@ -2346,7 +2348,8 @@ class CommandPalette {
                 title: doc.name,
                 category: doc.folder,
                 detail: doc.sizeText "  •  " SubStr(doc.modDisplay, 1, 10),
-                preview: "[Document  •  " doc.relPath "]`r`nPath:     " doc.fullPath "`r`nSize:     " doc.sizeText "   |   Modified: " doc.modDisplay "`r`n`r`nEnter: Open File   |   Ctrl+Enter: Copy Path   |   Alt+Enter: Show in Explorer",
+                filePath: doc.fullPath,
+                preview: "[Document  •  " doc.relPath "]`r`nPath:     " doc.fullPath "`r`nSize:     " doc.sizeText "   |   Modified: " doc.modDisplay "`r`n`r`nEnter: Open File   |   Ctrl+Space / F3: Quick Preview   |   Ctrl+Enter: Copy Path   |   Alt+Enter: Explorer",
                 onEnter: this._MakeDocOpenCallback(doc.fullPath, doc.name),
                 onCopy: this._MakeDocCopyPathCallback(doc.fullPath, doc.name),
                 onReveal: this._MakeDocRevealCallback(doc.fullPath)
@@ -2528,12 +2531,13 @@ class CommandPalette {
             if (tokens.Length > 0 && !this._MatchesAll(f.lowerName " " StrLower(f.sourceLabel), tokens))
                 continue
             det := f.sizeText "  •  " f.ageText
-            prev := "[Recent File  •  " f.sourceLabel "]`r`nPath:     " f.fullPath "`r`nSize:     " f.sizeText "   |   Modified: " f.ageText "`r`n`r`nEnter: Open File   |   Ctrl+Enter: Copy Path   |   Alt+Enter: Show in Explorer"
+            prev := "[Recent File  •  " f.sourceLabel "]`r`nPath:     " f.fullPath "`r`nSize:     " f.sizeText "   |   Modified: " f.ageText "`r`n`r`nEnter: Open File   |   Ctrl+Space / F3: Quick Preview   |   Ctrl+Enter: Copy Path   |   Alt+Enter: Explorer"
             this._Filtered.Push({
                 kind: "FILE",
                 title: f.name,
                 category: f.sourceLabel,
                 detail: det,
+                filePath: f.fullPath,
                 preview: prev,
                 onEnter: this._MakeDocOpenCallback(f.fullPath, f.name),
                 onCopy: this._MakeDocCopyPathCallback(f.fullPath, f.name),
@@ -2733,6 +2737,344 @@ class CommandPalette {
 
         if (stayOpen && IsObject(this._Gui) && selected.kind == "HS")
             try this._Gui.Show("NoActivate")
+    }
+
+    static _PreviewSelectedFile() {
+        if PaletteConfig.IsModuleDisabled("quick_preview") {
+            Theme.ShowToast("Quick File Preview module is disabled", 1500, Theme.WARNING)
+            return
+        }
+        if !IsObject(this._ListCtrl) || this._Filtered.Length == 0
+            return
+        row := this._ListCtrl.GetNext(0, "Focused")
+        if (row < 1)
+            row := 1
+        if (row > this._Filtered.Length)
+            return
+
+        selected := this._Filtered[row]
+        if (selected.kind == "BACK") {
+            if IsObject(QuickPreview._Gui)
+                QuickPreview.Close()
+            else
+                Theme.ShowToast("Select a folder, tool, hotstring, or file to Quick Preview", 1600, Theme.WARNING)
+            return
+        }
+
+        previewItems := []
+        targetIdx := 0
+        for idx, item in this._Filtered {
+            if (item.kind == "BACK")
+                continue
+            qpEntry := this._BuildQuickPreviewItem(item)
+            if IsObject(qpEntry) {
+                previewItems.Push(qpEntry)
+                if (idx == row)
+                    targetIdx := previewItems.Length
+            }
+        }
+
+        if (previewItems.Length == 0 || targetIdx == 0) {
+            if IsObject(QuickPreview._Gui)
+                QuickPreview.Close()
+            return
+        }
+
+        QuickPreview.TogglePaletteItems(previewItems, targetIdx)
+    }
+
+    static _BuildQuickPreviewItem(item) {
+        if (item.kind == "FILE" && item.HasProp("filePath") && item.filePath != "") {
+            return {
+                isPaletteCard: false,
+                key: "FILE|" item.filePath,
+                filePath: item.filePath
+            }
+        }
+
+        if (item.kind == "DIR")
+            return this._BuildFolderDeepPreview(item)
+
+        if (item.kind == "CMD" && item.HasProp("ref"))
+            return this._BuildCommandDeepPreview(item.ref, item.category)
+
+        if (item.kind == "HS" && item.HasProp("ref")) {
+            hs := item.ref
+            txt := "Trigger:      " hs.trigger "`r`n"
+                . "Source:       " hs.sourceLabel "  •  " hs.category "`r`n"
+                . "Type:         " hs.type (hs.immediate ? " (Immediate '*')" : " (Space/Enter ending)") "`r`n"
+                . (hs.description != "" ? "Description:  " hs.description "`r`n" : "")
+                . "------------------------------------------------------------------------------`r`n"
+                . "Template / Expansion:`r`n"
+                . StrReplace(HotstringEngine.GetPreviewText(hs), "`n", "`r`n") "`r`n`r`n"
+                . "Example:`r`n"
+                . "  Type '" hs.trigger "'" (hs.immediate ? "" : " followed by Space") " in any app — or press Enter here to expand at the cursor.`r`n"
+                . "  Ctrl+Enter in the palette copies the expanded output to your clipboard."
+
+            return {
+                isPaletteCard: true,
+                key: "HS|" hs.trigger,
+                title: "Hotstring: " hs.trigger,
+                metaLine: "HOTSTRING  •  " hs.sourceLabel "  •  " hs.category,
+                text: txt,
+                canCopyText: true,
+                copyValue: hs.trigger,
+                openLabel: "Expand (Enter)",
+                onOpen: this._MakePaletteHotstringRunCb(hs)
+            }
+        }
+
+        txt := item.HasProp("preview") && item.preview != "" ? item.preview : item.title
+        copyVal := (item.kind == "CALC" || item.kind == "UNIT") ? item.title : ""
+        openLbl := (item.kind == "WIN") ? "Switch (Enter)" : (item.kind == "CLIP" ? "Paste (Enter)" : "Run (Enter)")
+        return {
+            isPaletteCard: true,
+            key: item.kind "|" item.title,
+            title: item.title,
+            metaLine: item.kind "  •  " item.category (item.detail != "" ? "  •  " item.detail : ""),
+            text: txt,
+            canCopyText: true,
+            copyValue: copyVal,
+            openLabel: openLbl,
+            onOpen: this._MakePaletteGenericRunCb(item)
+        }
+    }
+
+    static _BuildFolderDeepPreview(dirItem) {
+        fPath := dirItem.HasProp("folderName") ? dirItem.folderName : dirItem.title
+        allItems := this._CollectAllItems("ALL", false)
+        matched := []
+        subCounts := Map()
+
+        if (fPath == "__PINNED__") {
+            matched := this._GetPinnedItemsList(allItems)
+        } else if (fPath == "__FREQ__") {
+            matched := this._GetFrequentItems(allItems)
+        } else {
+            fPrefix := fPath " / "
+            fPrefixLen := StrLen(fPrefix)
+            for _, it in allItems {
+                nCat := this._NormalizeFolderPath(it.category)
+                if (nCat == fPath) {
+                    matched.Push(it)
+                } else if (SubStr(nCat, 1, fPrefixLen) == fPrefix) {
+                    matched.Push(it)
+                    rem := SubStr(nCat, fPrefixLen + 1)
+                    sPos := InStr(rem, " / ")
+                    sName := sPos ? SubStr(rem, 1, sPos - 1) : rem
+                    subCounts[sName] := (subCounts.Has(sName) ? subCounts[sName] : 0) + 1
+                }
+            }
+        }
+
+        dispFolder := (fPath == "__PINNED__") ? "★ Pinned" : (fPath == "__FREQ__" ? "★ Frequently Used" : fPath)
+        out := "Control Panel Folder: " dispFolder "`r`n"
+        out .= "Total Items:          " matched.Length " item" (matched.Length == 1 ? "" : "s") "`r`n"
+        out .= "------------------------------------------------------------------------------`r`n"
+
+        if (subCounts.Count > 0) {
+            out .= "Subfolders:`r`n"
+            for sName, sCnt in subCounts
+                out .= "  ▸ [Folder] " sName " (" sCnt " items)`r`n"
+            out .= "`r`n"
+        }
+
+        out .= "Tools & Items Inside:`r`n"
+        cap := 60
+        for idx, it in matched {
+            if (idx > cap) {
+                out .= "  ...and " (matched.Length - cap) " more items`r`n"
+                break
+            }
+            scTxt := (it.kind == "CMD" && it.HasProp("ref") && it.ref.shortcut != "") ? ("  [" it.ref.shortcut "]") : ""
+            descTxt := (it.kind == "CMD" && it.HasProp("ref") && it.ref.description != "") ? ("`r`n      " it.ref.description) : ""
+            out .= "  " Format("{:2}", idx) ". [" it.kind "] " it.title scTxt descTxt "`r`n"
+        }
+        if (matched.Length == 0)
+            out .= "  (No visible items in this folder.)`r`n"
+
+        out .= "`r`nTip: Press Enter here to open '" dispFolder "' inside the Command Palette."
+
+        return {
+            isPaletteCard: true,
+            key: "DIR|" fPath,
+            title: "Folder: " dispFolder,
+            metaLine: "FOLDER  •  " matched.Length " items  •  Control Panel",
+            text: RTrim(out, "`r`n"),
+            canCopyText: true,
+            copyValue: dispFolder,
+            openLabel: "Open Folder",
+            onOpen: this._MakePaletteDirOpenCb(fPath)
+        }
+    }
+
+    static _BuildCommandDeepPreview(cmd, effCat) {
+        uses := this._GetUsageCount({kind: "CMD", title: cmd.name})
+        out := "Command:      " cmd.name "`r`n"
+        out .= "Folder:       " effCat "`r`n"
+        out .= "Shortcut:     " (cmd.shortcut != "" ? cmd.shortcut : "(Run from Command Palette)") "`r`n"
+        out .= "Usage Count:  " uses " run" (uses == 1 ? "" : "s") "`r`n"
+        out .= "------------------------------------------------------------------------------`r`n"
+        out .= "What It Does:`r`n  " (cmd.description != "" ? cmd.description : "Executes " cmd.name ".") "`r`n`r`n"
+        out .= "Example:`r`n  " this._GetCommandExample(cmd)
+
+        return {
+            isPaletteCard: true,
+            key: "CMD|" cmd.name,
+            title: cmd.name,
+            metaLine: "COMMAND  •  " effCat (cmd.shortcut != "" ? "  •  " cmd.shortcut : ""),
+            text: out,
+            canCopyText: true,
+            copyValue: cmd.copyValue,
+            openLabel: "Run (Enter)",
+            onOpen: this._MakePaletteCmdRunCb(cmd)
+        }
+    }
+
+    static _GetCommandExample(cmd) {
+        n := StrLower(cmd.name " " cmd.category)
+        if InStr(n, "quick preview")
+            return "Select a PDF, image, code file, or ZIP in File Explorer (or inside % Documents / & Recent Files) and press Ctrl+Space. Use PgUp/PgDn for PDF pages and Ctrl+Wheel to zoom."
+        if InStr(n, "fancyzones") || InStr(n, "zone") || InStr(n, "swap") || InStr(n, "focus expand")
+            return "Hold Shift while dragging a window titlebar to snap it into a monitor zone (Ctrl+Shift+Drag spans multiple zones). Use Win+Alt+Enter to swap a side window into center focus."
+        if InStr(n, "workspace")
+            return "Arrange your work or home windows across your monitors, click 'Capture Open Windows' to save their exact positions/apps, then relaunch your entire layout in one click."
+        if InStr(n, "clipboard queue")
+            return "Enable Queue Mode (Win+Shift+C), press Ctrl+C on 3 items in a row (name, email, ticket #), then press Win+Shift+V three times to paste them in first-in, first-out order."
+        if InStr(n, "clipboard history")
+            return "Open '$' in Command Palette (or Win+Alt+C), type a word to filter recent RAM clips, press Enter to paste as-is or Ctrl+Enter to clean-paste on a single line."
+        if InStr(n, "ocr")
+            return "Press Win+Alt+X, drag a selection rectangle around unselectable text inside an error popup, screenshot, or PDF scan — Windows OCR copies it straight to your clipboard."
+        if InStr(n, "text transformer")
+            return "Copy messy text, press Win+Alt+T, and pick a live-preview transform such as 'Extract Emails', 'Pretty Print JSON', 'Sort & Deduplicate Lines', or 'Clean Whitespace'."
+        if InStr(n, "grammar")
+            return "Select a draft reply or copy text and press Win+Shift+G to flag typos, double words, sentence spacing, and odd capitalizations offline via Windows Spellcheck."
+        if InStr(n, "recent files")
+            return "Press Win+Alt+R (or type '&' in the Command Palette) to see your newest Downloads, Desktop files, and Screenshots sorted by newest first — press Ctrl+Space to Quick Preview any file."
+        if InStr(n, "documents") || InStr(n, "%filename")
+            return "Type '% invoice' to search Documents recursively, '%docs: report' or '%dl: setup' for folder aliases, or '%:' to switch your default folder."
+        if InStr(n, "qr code")
+            return "Highlight or copy a URL, Wi-Fi note, or phone number and press Win+Alt+J to pop up an offline high-contrast QR code you can scan with your phone or save as PNG."
+        if InStr(n, "secret") || InStr(n, "password") || InStr(n, "uuid")
+            return "Run Secret Studio (or type '= pass 20' / '= phrase 4' / '= uuid') to copy a cryptographic password that bypasses clipboard history and auto-clears cleanly."
+        if InStr(n, "hash") || InStr(n, "checksum")
+            return "Open File Checksum Verifier, drop any downloaded installer onto it, and paste the publisher's expected SHA-256/MD5 string to verify an exact match."
+        if InStr(n, "clean url")
+            return "Copy a tracking link like 'https://site.com/page?utm_source=x&fbclid=123', run Clean URL, and get 'https://site.com/page' pasted cleanly."
+        if InStr(n, "pinned") && InStr(n, "folder")
+            return "Save your frequent project, forms, or repo folders once so you can launch them in File Explorer, VS Code, or Windows Terminal with one action."
+        if InStr(n, "network") || InStr(n, "ping") || InStr(n, "dns")
+            return "Type a hostname/IP (e.g. 1.1.1.1 or internal host) and optional port (443) to run Ping, TCP Port Check, DNS Lookup, or inspect active IPv4/gateway/DNS."
+        if InStr(n, "quick notes")
+            return "Press Win+Alt+N to toggle a 3-slot persistent dark sticky pad — jot down error codes, phone numbers, or checklist items without opening Notepad."
+        if InStr(n, "process") || InStr(n, "hung")
+            return "Press Win+Alt+K to filter running processes by name/PID/memory and end frozen tasks, or Ctrl+Alt+Backspace to force-close an unresponsive active window."
+        if InStr(n, "backup")
+            return "Export a portable ZIP containing local.json, workspaces.json, quick_notes.json, and hotstrings before switching PCs or testing major edits."
+        if InStr(n, "configure") || InStr(n, "module")
+            return "Open Configure to reorder top-level folders, hide tools you never use, pin favorites to ★ Starred, or disable entire modules (like OCR or Work tools) on/off."
+        if InStr(n, "theme:") || InStr(n, "style:")
+            return "Switches the dark/light palette, Windows 11 corner rounding, accent border, or opacity across every suite GUI and persists your choice to config/local.json."
+        if InStr(n, "focus mode")
+            return "Toggles manual Do-Not-Disturb focus mode (Win+Alt+G) to pause hotstrings and toast popups cleanly during presentations or gaming."
+        if InStr(n, "hotstring manager")
+            return "Press Ctrl+Alt+A to create new JSON hotstrings with interactive {{prompt:Label}} dialogs and {{date+5bd:MM/dd/yyyy}} business-day tokens."
+        if InStr(n, "scratchpad")
+            return "Press Ctrl+Shift+Space on a call to log Caller Name, Ticket #, Issue, and Notes with a live timer, or press Win+Alt+E over an email signature to auto-fill fields."
+        if InStr(n, "ticket timer")
+            return "Press Ctrl+Alt+T when starting a ticket to show a click-through mini-HUD timer (even before you have a Ticket # via #PENDING) and log billable minutes to CSV."
+        if InStr(n, "follow-up")
+            return "Press Win+Alt+Q to keep a persistent callback checklist — it auto-detects Ticket IDs from your clipboard for 1-click ticket opening."
+        if InStr(n, "review") || InStr(n, "brag log")
+            return "Press Win+Alt+L to record wins, metrics, and SOP updates anytime during the year, then export a grouped Markdown summary at review time."
+        if InStr(n, "usage") || InStr(n, "crash") || InStr(n, "health") || InStr(n, "unused")
+            return "Inspect which tools you rely on most, review unused tools to discover hidden helpers, or copy a redacted bug report from error_log.json."
+        if InStr(n, "keep-awake") || InStr(n, "reminder") || InStr(n, "phone") || InStr(n, "mask")
+            return "Quick utility action: keep your Home PC awake during downloads, set a floating countdown toast, format phone numbers, or mask IDs to last-4 digits."
+        if (cmd.copyValue != "")
+            return "Press Enter to open '" cmd.name "', or press Ctrl+Enter in the Command Palette to copy '" cmd.copyValue "' directly to your clipboard."
+        return "Press Enter in the Command Palette (or click Run above) to launch '" cmd.name "'" (cmd.shortcut != "" ? ", or press " cmd.shortcut " anytime." : ".")
+    }
+
+    static _MakePaletteDirOpenCb(folderName) {
+        return (*) => this._EnterFolderFromPreview(folderName)
+    }
+
+    static _EnterFolderFromPreview(folderName) {
+        if IsObject(this._Gui) {
+            this._CurrentFolder := folderName
+            this._Populate("")
+            try this._Gui.Show()
+            try this._SearchCtrl.Focus()
+        } else {
+            this.Open()
+            this._CurrentFolder := folderName
+            this._Populate("")
+        }
+    }
+
+    static _MakePaletteCmdRunCb(cmd) {
+        return (*) => this._RunCmdFromPreview(cmd)
+    }
+
+    static _RunCmdFromPreview(cmd) {
+        palHwnd := IsObject(this._Gui) ? this._Gui.Hwnd : 0
+        prevHwnd := this._PrevHwnd
+        if !this.IsPinned
+            this.Close()
+        this.RecordUsage({kind: "CMD", title: cmd.name})
+        targetHwnd := this._FindTargetWindow(prevHwnd, palHwnd)
+        if (targetHwnd && WinExist("ahk_id " targetHwnd)) {
+            try {
+                WinActivate("ahk_id " targetHwnd)
+                WinWaitActive("ahk_id " targetHwnd, , 0.5)
+                Sleep(60)
+            }
+        }
+        try cmd.action.Call()
+    }
+
+    static _MakePaletteHotstringRunCb(hs) {
+        return (*) => this._RunHotstringFromPreview(hs)
+    }
+
+    static _RunHotstringFromPreview(hs) {
+        palHwnd := IsObject(this._Gui) ? this._Gui.Hwnd : 0
+        prevHwnd := this._PrevHwnd
+        if !this.IsPinned
+            this.Close()
+        targetHwnd := this._FindTargetWindow(prevHwnd, palHwnd)
+        if (targetHwnd && WinExist("ahk_id " targetHwnd)) {
+            try {
+                WinActivate("ahk_id " targetHwnd)
+                WinWaitActive("ahk_id " targetHwnd, , 0.5)
+                Sleep(60)
+            }
+        }
+        HotstringEngine.ExecuteEntry(hs)
+        if (this.IsPinned && IsObject(this._Gui))
+            try this._Gui.Show("NoActivate")
+    }
+
+    static _MakePaletteGenericRunCb(item) {
+        return (*) => this._RunGenericFromPreview(item)
+    }
+
+    static _RunGenericFromPreview(item) {
+        if (item.kind == "DOC_JUMP") {
+            if !IsObject(this._Gui)
+                this.Open()
+            this._SearchCtrl.Value := item.jumpText
+            SendMessage(0xB1, StrLen(item.jumpText), StrLen(item.jumpText), this._SearchCtrl.Hwnd)
+            this._Populate(item.jumpText)
+            this._SearchCtrl.Focus()
+            return
+        }
+        if !this.IsPinned
+            this.Close()
+        this.RecordUsage(item)
+        if (item.HasProp("onEnter") && IsObject(item.onEnter))
+            try item.onEnter.Call()
     }
 
     static _FindTargetWindow(preferredHwnd, palHwnd := 0) {

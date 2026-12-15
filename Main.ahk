@@ -43,6 +43,7 @@ DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 #Include modules\GrammarChecker.ahk
 #Include modules\ScreenOcr.ahk
 #Include modules\RecentFiles.ahk
+#Include modules\QuickPreview.ahk
 #Include modules\FileHasher.ahk
 #Include modules\UrlCleaner.ahk
 #Include modules\FolderBookmarks.ahk
@@ -182,6 +183,8 @@ InitSuite() {
         ScreenOcr.Init()
     if IsModuleEnabled("recent_files")
         RecentFiles.Init()
+    if IsModuleEnabled("quick_preview")
+        QuickPreview.Init()
     if IsModuleEnabled("file_hasher")
         FileHasher.Init()
     if IsModuleEnabled("url_cleaner")
@@ -416,6 +419,7 @@ ResolveMxAction(actionName, activeProfile) {
         case "text_transformer":       return IsModuleEnabled("text_transformer")   ? (*) => TextTransformer.Open() : ""
         case "grammar_check":          return IsModuleEnabled("grammar_checker")    ? (*) => GrammarChecker.Open() : ""
         case "recent_files":           return IsModuleEnabled("recent_files")       ? (*) => RecentFiles.OpenInPalette() : ""
+        case "quick_preview":          return IsModuleEnabled("quick_preview")      ? (*) => QuickPreview.ToggleFromExplorer() : ""
         case "file_hasher":            return IsModuleEnabled("file_hasher")        ? (*) => FileHasher.Open() : ""
         case "clean_url":              return IsModuleEnabled("url_cleaner")        ? (*) => UrlCleaner.CleanFromSelectionOrClipboard() : ""
         case "pinned_folders":         return IsModuleEnabled("folder_bookmarks")   ? (*) => FolderBookmarks.OpenManager() : ""
@@ -642,6 +646,8 @@ SetupTrayMenu() {
         toolsMenu.Add("Hotstring Manager`tCtrl+Alt+A", (*) => HotstringManager.Open()), toolsCount += 1
     if IsModuleEnabled("recent_files")
         toolsMenu.Add("Recent Files (&)`tWin+Alt+R", (*) => RecentFiles.OpenInPalette()), toolsCount += 1
+    if IsModuleEnabled("quick_preview")
+        toolsMenu.Add("Quick File Preview`tCtrl+Space", (*) => QuickPreview.ToggleFromExplorer()), toolsCount += 1
     if IsModuleEnabled("folder_bookmarks")
         toolsMenu.Add("Pinned Folders...", (*) => FolderBookmarks.OpenManager()), toolsCount += 1
     if IsModuleEnabled("file_hasher")

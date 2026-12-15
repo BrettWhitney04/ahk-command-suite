@@ -23,6 +23,7 @@ class PaletteConfig {
         {id: "screen_ocr",         name: "Windows 11 Screen OCR",           group: "Capture",       desc: "Drag selection box over any text/image on screen to copy (Win+Alt+X)"},
         {id: "qr_code",            name: "Offline QR Code Popup",           group: "Capture",       desc: "Generate offline QR code from selection/clipboard + PNG save (Win+Alt+J)"},
         {id: "recent_files",       name: "Recent Files Grabber (&)",        group: "Files & Web",   desc: "Browse recent Downloads, Desktop & Screenshots (Win+Alt+R / &)"},
+        {id: "quick_preview",      name: "Quick File Preview (Peek)",       group: "Files & Web",   desc: "Instant file preview in File Explorer & Palette (Ctrl+Space / F3)"},
         {id: "file_hasher",        name: "File Checksum Verifier",          group: "Files & Web",   desc: "Drag-and-drop SHA-256 / MD5 hash comparison"},
         {id: "url_cleaner",        name: "Clean URL Tracker Stripper",      group: "Files & Web",   desc: "Strip UTM, fbclid, gclid & tracking query parameters"},
         {id: "folder_bookmarks",   name: "Pinned Project Folders",          group: "Files & Web",   desc: "Open favorite folders in Explorer, VS Code, or Terminal"},
