@@ -40,6 +40,7 @@ DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 #Include modules\ClipboardHistory.ahk
 #Include modules\ClipboardQueue.ahk
 #Include modules\TextTransformer.ahk
+#Include modules\GrammarChecker.ahk
 #Include modules\ScreenOcr.ahk
 #Include modules\RecentFiles.ahk
 #Include modules\FileHasher.ahk
@@ -149,6 +150,7 @@ InitSuite() {
     ClipboardHistory.Init()
     ClipboardQueue.Init()
     TextTransformer.Init()
+    GrammarChecker.Init()
     ScreenOcr.Init()
     RecentFiles.Init()
     FileHasher.Init()
@@ -356,6 +358,7 @@ ResolveMxAction(actionName, activeProfile) {
         case "clipboard_queue_toggle": return (*) => ClipboardQueue.ToggleQueueMode()
         case "clipboard_queue_paste":  return (*) => ClipboardQueue.PasteNext()
         case "text_transformer":      return (*) => TextTransformer.Open()
+        case "grammar_check":         return (*) => GrammarChecker.Open()
         case "recent_files":          return (*) => RecentFiles.OpenInPalette()
         case "file_hasher":           return (*) => FileHasher.Open()
         case "clean_url":             return (*) => UrlCleaner.CleanFromSelectionOrClipboard()
@@ -583,6 +586,7 @@ SetupTrayMenu() {
     toolsMenu.Add("Clipboard History`tWin+Alt+C", (*) => CommandPalette.Open("$"))
     toolsMenu.Add("Clipboard Queue`tWin+Shift+C", (*) => ClipboardQueue.ToggleQueueMode())
     toolsMenu.Add("Text Transformer`tWin+Alt+T", (*) => TextTransformer.Open())
+    toolsMenu.Add("Grammar && Spell Checker`tWin+Shift+G", (*) => GrammarChecker.Open())
     toolsMenu.Add("QR Code Popup`tWin+Alt+J", (*) => QrCodePopup.OpenFromSelection())
     toolsMenu.Add("Secret / Password Studio...", (*) => SecretGen.OpenStudio())
     toolsMenu.Add("Screen OCR Grab`tWin+Alt+X", (*) => ScreenOcr.StartCapture())
