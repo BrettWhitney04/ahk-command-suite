@@ -23,7 +23,7 @@
   - **Ticket Follow-Up Queue (`Win+Alt+Q`)** — Persistent callback checklist with numeric & alphanumeric Ticket ID auto-extraction (`#123456`, `SUP-1234`, `INC0012345`), 1-click ticket open, and Timer launch.
   - **Year-End Review / Brag Log (`Win+Alt+L`)** — Fast capture for wins, metrics, SOP gaps, and lessons learned with grouped Markdown export.
   - **Downloads Folder Cleanup (`Win+Alt+D`)** — Preview & purge downloaded files (Recycle Bin or Permanent Delete for sensitive files) with an optional End-of-Day reminder.
-- **6 Built-In Color Themes + Custom Hex Overrides** — Switch live from the Command Palette or System Tray between **Dark Slate**, **Catppuccin Mocha**, **Tokyo Night**, **Nord Frost**, **Gruvbox Dark**, and **Clean Light**, or set any custom hex colors in `config/local.json`.
+- **16 Built-In Themes + Native Windows 11 Styling** — Uses native Windows 11 dark controls (`uxtheme` dark buttons, dark ListView headers, dark scrollbars, dark dropdowns), rounded corners, glowing accent borders, and sleek optional translucency across 16 curated themes (**Dark Slate**, **Midnight Obsidian (OLED)**, **Catppuccin Mocha**, **Tokyo Night**, **Dracula**, **One Dark Pro**, **Nord Frost**, **Rosé Pine**, **Everforest Dark**, **Kanagawa Wave**, **Monokai Pro**, **Gruvbox Dark**, **Cyberpunk Neon**, **Synthwave '84**, **Clean Light**, and **Rosé Pine Dawn**), plus custom hex overrides in `config/local.json`.
 - **Auto Home / Work Profile Switching + Machine-Local Overrides** — Automatically detects `Home` vs. `Work` from `%COMPUTERNAME%` and deep-merges gitignored `config/local.json` and `config/hotstrings/local.json` so your personal settings survive ZIP updates.
 
 ---
@@ -96,7 +96,7 @@ ahk-command-suite/
 │       └── local.json              # (gitignored, optional) Private local hotstrings
 ├── core/
 │   ├── Json.ahk                    # Pure AHK v2 RFC 8259 JSON parser & pretty serializer
-│   ├── Theme.ahk                   # 6-preset Theme engine, Win11 dark/light titlebar & monitor-aware toasts
+│   ├── Theme.ahk                   # 16-preset Theme engine, Win11 native dark controls, DWM chrome & toasts
 │   ├── FocusGuard.ahk              # Auto-pause hotstrings/toasts in fullscreen apps, games & Remote Desktop
 │   ├── UsageTracker.ahk            # Local-only analytics (Most Used, Unused/Cold, Bangs, Macro keys) & daily unused-tool nudges
 │   ├── Diagnostics.ahk             # PII-free OnError Crash Logger, Copy AI Bug Report & Suite Health Check
@@ -327,23 +327,23 @@ The easiest and safest way to customize this suite and keep it synced between yo
 
 ---
 
-## Customizing the Color Theme
+## Customizing the Color Theme & Window Style
 
-Switch presets anytime via **`Ctrl+Alt+Space`** (`Theme: ...`) or **System Tray → Color Theme** (automatically saved to gitignored `config/local.json`):
+Switch presets or window styling anytime via **`Ctrl+Alt+Space`** (`Theme: ...` / `Style: ...`) or **System Tray → Color Theme** (automatically saved to gitignored `config/local.json`):
 
-- `dark_slate` — **Dark Slate** *(Default)*
-- `catppuccin_mocha` — **Catppuccin Mocha**
-- `tokyo_night` — **Tokyo Night**
-- `nord` — **Nord Frost**
-- `gruvbox_dark` — **Gruvbox Dark**
-- `light_clean` — **Clean Light** *(automatically uses light Windows titlebars)*
+- **Dark Themes:** `dark_slate` *(Default)*, `midnight_obsidian` *(OLED)*, `catppuccin_mocha`, `tokyo_night`, `dracula`, `one_dark_pro`, `nord`, `rose_pine`, `everforest_dark`, `kanagawa_wave`, `monokai_pro`, `gruvbox_dark`, `cyberpunk_neon`, `synthwave_84`
+- **Light Themes:** `light_clean`, `rose_pine_dawn` *(automatically switches native controls & titlebars to light mode)*
+- **Window Style Options:** Corners (`rounded`, `subtle`, `sharp`), glowing accent border (`accentBorder`: `true`/`false`), window opacity (`200`–`255`, default `248`), and native Windows 11 dark controls (`nativeDarkControls`: `true`/`false`).
 
 Want your own custom palette? Override any hex color in `config/local.json` (leading `#` optional):
 
 ```json
 {
   "theme": {
-    "preset": "dark_slate",
+    "preset": "midnight_obsidian",
+    "corners": "rounded",
+    "accentBorder": true,
+    "opacity": 248,
     "custom": {
       "accent": "#8B5CF6",
       "accentLight": "#A78BFA"

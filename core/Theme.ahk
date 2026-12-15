@@ -1,17 +1,34 @@
 #Requires AutoHotkey v2.0
 
 ; ==============================================================================
-; core/Theme.ahk — Configurable UI Theme Engine & Centered Toast Banners
+; core/Theme.ahk — Configurable Win11 Theme Engine, Native Dark Controls
+;                  & Centered Toast Notification System
 ;
 ; Sections:
-;   1. Built-In Theme Presets & Custom Color Override Loader
-;   2. Themed GUI Factory & Windows 11 Dark/Light Title Bar Helper
+;   1. Curated 16-Theme Library & Configurable Style Properties
+;   2. ThemedGui Subclass, Windows 11 DWM Chrome & UxTheme Dark Control Engine
 ;   3. Monitor-Aware Centered Toast Notification Engine
 ;   4. Display Work-Area, URI Encoding & Environment Variable Helpers
 ; ==============================================================================
 
+class ThemedGui extends Gui {
+    Add(args*) {
+        ctrl := super.Add(args*)
+        if (args.Length >= 1)
+            Theme.StyleControl(ctrl, String(args[1]))
+        return ctrl
+    }
+
+    Show(options := "") {
+        res := super.Show(options)
+        if !InStr(options, "Hide")
+            Theme.ApplyWindowEffects(this.Hwnd)
+        return res
+    }
+}
+
 class Theme {
-    ; Active Palette (defaults to Dark Slate; customizable via config/settings.json or local.json)
+    ; --- 1. CURATED 16-THEME LIBRARY & STYLE PROPERTIES ---
     static BG_DARK      := "0F172A" ; Primary window background
     static BG_SURFACE   := "1E293B" ; Inputs, cards, panels
     static BG_HOVER     := "334155" ; Elevated borders/surfaces
@@ -25,14 +42,32 @@ class Theme {
     static DANGER       := "EF4444" ; Red
     static IS_DARK      := true
 
+    ; Configurable Windows 11 styling properties (saved under theme.* in config/local.json)
+    static Corners            := "rounded" ; rounded | subtle | sharp
+    static AccentBorder       := true
+    static WindowOpacity      := 248       ; 200..255 (248 = 97% sleek translucency)
+    static NativeDarkControls := true
+
     static ActivePresetId := "dark_slate"
-    static PresetOrder    := ["dark_slate", "catppuccin_mocha", "tokyo_night", "nord", "gruvbox_dark", "light_clean"]
+    static PresetOrder    := [
+        "dark_slate", "midnight_obsidian", "catppuccin_mocha", "tokyo_night",
+        "dracula", "one_dark_pro", "nord", "rose_pine",
+        "everforest_dark", "kanagawa_wave", "monokai_pro", "gruvbox_dark",
+        "cyberpunk_neon", "synthwave_84", "light_clean", "rose_pine_dawn"
+    ]
     static Presets        := Map(
         "dark_slate", Map(
             "name", "Dark Slate (Default)", "isDark", true,
             "bgDark", "0F172A", "bgSurface", "1E293B", "bgHover", "334155",
             "accent", "0284C7", "accentLight", "38BDF8",
             "text", "F8FAFC", "textSoft", "E2E8F0", "textMuted", "94A3B8",
+            "success", "10B981", "warning", "F59E0B", "danger", "EF4444"
+        ),
+        "midnight_obsidian", Map(
+            "name", "Midnight Obsidian (OLED)", "isDark", true,
+            "bgDark", "09090B", "bgSurface", "18181B", "bgHover", "27272A",
+            "accent", "06B6D4", "accentLight", "22D3EE",
+            "text", "FAFAFA", "textSoft", "E4E4E7", "textMuted", "A1A1AA",
             "success", "10B981", "warning", "F59E0B", "danger", "EF4444"
         ),
         "catppuccin_mocha", Map(
@@ -49,12 +84,54 @@ class Theme {
             "text", "C0CAF5", "textSoft", "A9B1D6", "textMuted", "787C99",
             "success", "9ECE6A", "warning", "E0AF68", "danger", "F7768E"
         ),
+        "dracula", Map(
+            "name", "Dracula", "isDark", true,
+            "bgDark", "282A36", "bgSurface", "343746", "bgHover", "44475A",
+            "accent", "BD93F9", "accentLight", "FF79C6",
+            "text", "F8F8F2", "textSoft", "E2E2DC", "textMuted", "6272A4",
+            "success", "50FA7B", "warning", "FFB86C", "danger", "FF5555"
+        ),
+        "one_dark_pro", Map(
+            "name", "One Dark Pro", "isDark", true,
+            "bgDark", "21252B", "bgSurface", "282C34", "bgHover", "3E4451",
+            "accent", "61AFEF", "accentLight", "C678DD",
+            "text", "ABB2BF", "textSoft", "D7DAE0", "textMuted", "7F848E",
+            "success", "98C379", "warning", "E5C07B", "danger", "E06C75"
+        ),
         "nord", Map(
             "name", "Nord Frost", "isDark", true,
             "bgDark", "2E3440", "bgSurface", "3B4252", "bgHover", "4C566A",
             "accent", "5E81AC", "accentLight", "88C0D0",
             "text", "ECEFF4", "textSoft", "E5E9F0", "textMuted", "D8DEE9",
             "success", "A3BE8C", "warning", "EBCB8B", "danger", "BF616A"
+        ),
+        "rose_pine", Map(
+            "name", "Rosé Pine", "isDark", true,
+            "bgDark", "191724", "bgSurface", "1F1D2E", "bgHover", "26233A",
+            "accent", "EBBCBA", "accentLight", "C4A7E7",
+            "text", "E0DEF4", "textSoft", "C9C7DC", "textMuted", "908CAA",
+            "success", "9CCFD8", "warning", "F6C177", "danger", "EB6F92"
+        ),
+        "everforest_dark", Map(
+            "name", "Everforest Dark", "isDark", true,
+            "bgDark", "272E33", "bgSurface", "2E383C", "bgHover", "414B50",
+            "accent", "A7C080", "accentLight", "83C092",
+            "text", "D3C6AA", "textSoft", "C5B89C", "textMuted", "859289",
+            "success", "A7C080", "warning", "DBBC7F", "danger", "E67E80"
+        ),
+        "kanagawa_wave", Map(
+            "name", "Kanagawa Wave", "isDark", true,
+            "bgDark", "1F1F28", "bgSurface", "2A2A37", "bgHover", "363646",
+            "accent", "7E9CD8", "accentLight", "957FB8",
+            "text", "DCD7BA", "textSoft", "C8C093", "textMuted", "727169",
+            "success", "76946A", "warning", "E6C384", "danger", "C34043"
+        ),
+        "monokai_pro", Map(
+            "name", "Monokai Pro", "isDark", true,
+            "bgDark", "2D2A2E", "bgSurface", "383539", "bgHover", "49464A",
+            "accent", "FF6188", "accentLight", "FFD866",
+            "text", "FCFCFA", "textSoft", "DFDFDD", "textMuted", "939293",
+            "success", "A9DC76", "warning", "FC9867", "danger", "FF6188"
         ),
         "gruvbox_dark", Map(
             "name", "Gruvbox Dark", "isDark", true,
@@ -63,12 +140,33 @@ class Theme {
             "text", "EBDBB2", "textSoft", "D5C4A1", "textMuted", "A89984",
             "success", "B8BB26", "warning", "FE8019", "danger", "FB4934"
         ),
+        "cyberpunk_neon", Map(
+            "name", "Cyberpunk Neon", "isDark", true,
+            "bgDark", "0B0A16", "bgSurface", "16142B", "bgHover", "262247",
+            "accent", "EC4899", "accentLight", "22D3EE",
+            "text", "F8FAFC", "textSoft", "E2E8F0", "textMuted", "94A3B8",
+            "success", "34D399", "warning", "FBBF24", "danger", "FB7185"
+        ),
+        "synthwave_84", Map(
+            "name", "Synthwave '84", "isDark", true,
+            "bgDark", "1B1429", "bgSurface", "261B3B", "bgHover", "3A2A57",
+            "accent", "F92AAD", "accentLight", "36F9F6",
+            "text", "F4EEFF", "textSoft", "DDD3EE", "textMuted", "9A86B8",
+            "success", "72F1B8", "warning", "FEDE5D", "danger", "FE4450"
+        ),
         "light_clean", Map(
             "name", "Clean Light", "isDark", false,
             "bgDark", "F8FAFC", "bgSurface", "FFFFFF", "bgHover", "E2E8F0",
             "accent", "0284C7", "accentLight", "0369A1",
             "text", "0F172A", "textSoft", "334155", "textMuted", "64748B",
             "success", "059669", "warning", "D97706", "danger", "DC2626"
+        ),
+        "rose_pine_dawn", Map(
+            "name", "Rosé Pine Dawn (Light)", "isDark", false,
+            "bgDark", "FAF4ED", "bgSurface", "FFFAF3", "bgHover", "F2E9E1",
+            "accent", "D7827E", "accentLight", "907AA9",
+            "text", "575279", "textSoft", "6E6A86", "textMuted", "9893A5",
+            "success", "286983", "warning", "EA9D34", "danger", "B4637A"
         )
     )
 
@@ -76,6 +174,11 @@ class Theme {
     static _ToastTimer := 0
 
     static Init(themeCfg := "") {
+        this.Corners            := "rounded"
+        this.AccentBorder       := true
+        this.WindowOpacity      := 248
+        this.NativeDarkControls := true
+
         presetId := "dark_slate"
         if (themeCfg is Map && themeCfg.Has("preset") && themeCfg["preset"] != "")
             presetId := StrLower(Trim(String(themeCfg["preset"])))
@@ -88,9 +191,28 @@ class Theme {
             this._ApplyPaletteMap(this.Presets["dark_slate"])
         }
 
-        ; Apply optional per-color hex overrides from theme.custom
-        if (themeCfg is Map && themeCfg.Has("custom") && themeCfg["custom"] is Map)
-            this._ApplyPaletteMap(themeCfg["custom"])
+        if (themeCfg is Map) {
+            ; Apply optional per-color hex overrides from theme.custom
+            if (themeCfg.Has("custom") && themeCfg["custom"] is Map)
+                this._ApplyPaletteMap(themeCfg["custom"])
+            if (themeCfg.Has("corners")) {
+                c := StrLower(Trim(String(themeCfg["corners"])))
+                if (c == "rounded" || c == "subtle" || c == "sharp")
+                    this.Corners := c
+            }
+            if (themeCfg.Has("accentBorder"))
+                this.AccentBorder := !!themeCfg["accentBorder"]
+            if (themeCfg.Has("opacity")) {
+                try {
+                    op := Integer(themeCfg["opacity"])
+                    this.WindowOpacity := Max(200, Min(255, op))
+                }
+            }
+            if (themeCfg.Has("nativeDarkControls"))
+                this.NativeDarkControls := !!themeCfg["nativeDarkControls"]
+        }
+
+        this.ApplyAppDarkMode()
     }
 
     static _ApplyPaletteMap(pal) {
@@ -127,18 +249,101 @@ class Theme {
         return (s ~= "^[0-9A-F]{6}$") ? s : ""
     }
 
+    ; --- 2. THEMED GUI FACTORY, WIN11 DWM CHROME & UXTHEME DARK CONTROLS ---
+
     static CreateGui(options := "", title := "") {
-        g := Gui(options, title)
+        g := ThemedGui(options, title)
         g.BackColor := this.BG_DARK
         g.SetFont("s10 c" this.TEXT, "Segoe UI")
-        this.ApplyDarkTitleBar(g.Hwnd)
+        this.ApplyWindowChrome(g.Hwnd)
         return g
     }
 
-    static ApplyDarkTitleBar(hwnd) {
-        ; DWMWA_USE_IMMERSIVE_DARK_MODE = 20 (Windows 11 / Win10 2004+)
-        try DllCall("dwmapi\DwmSetWindowAttribute", "ptr", hwnd, "int", 20, "int*", this.IS_DARK ? 1 : 0, "int", 4)
+    static HexToColorRef(hexStr) {
+        h := this._CleanHex(hexStr)
+        if (h == "")
+            return 0
+        r := Integer("0x" SubStr(h, 1, 2))
+        g := Integer("0x" SubStr(h, 3, 2))
+        b := Integer("0x" SubStr(h, 5, 2))
+        return (b << 16) | (g << 8) | r
     }
+
+    static ApplyAppDarkMode() {
+        try {
+            hMod := DllCall("GetModuleHandle", "str", "uxtheme.dll", "ptr")
+            if !hMod
+                hMod := DllCall("LoadLibrary", "str", "uxtheme.dll", "ptr")
+            if !hMod
+                return
+            ; UxTheme SetPreferredAppMode (#135): 2 = ForceDark, 3 = ForceLight; FlushMenuThemes (#136)
+            if (pSetMode := DllCall("GetProcAddress", "ptr", hMod, "ptr", 135, "ptr"))
+                DllCall(pSetMode, "int", this.IS_DARK ? 2 : 3)
+            if (pFlush := DllCall("GetProcAddress", "ptr", hMod, "ptr", 136, "ptr"))
+                DllCall(pFlush)
+        }
+    }
+
+    static ApplyDarkTitleBar(hwnd) {
+        this.ApplyWindowChrome(hwnd)
+    }
+
+    static ApplyWindowChrome(hwnd, isFloatingCard := false) {
+        if !hwnd
+            return
+        ; 20 = DWMWA_USE_IMMERSIVE_DARK_MODE
+        try DllCall("dwmapi\DwmSetWindowAttribute", "ptr", hwnd, "int", 20, "int*", this.IS_DARK ? 1 : 0, "int", 4)
+
+        ; 33 = DWMWA_WINDOW_CORNER_PREFERENCE (1 = Sharp/DoNotRound, 2 = Round, 3 = RoundSmall)
+        cornerPref := (this.Corners == "sharp") ? 1 : (this.Corners == "subtle" ? 3 : 2)
+        try DllCall("dwmapi\DwmSetWindowAttribute", "ptr", hwnd, "int", 33, "int*", cornerPref, "int", 4)
+
+        ; 34 = DWMWA_BORDER_COLOR
+        borderRef := this.HexToColorRef(this.AccentBorder ? this.ACCENT : this.BG_HOVER)
+        try DllCall("dwmapi\DwmSetWindowAttribute", "ptr", hwnd, "int", 34, "uint*", borderRef, "int", 4)
+
+        if !isFloatingCard {
+            ; 35 = DWMWA_CAPTION_COLOR, 36 = DWMWA_TEXT_COLOR
+            capRef := this.HexToColorRef(this.BG_DARK)
+            txtRef := this.HexToColorRef(this.TEXT)
+            try DllCall("dwmapi\DwmSetWindowAttribute", "ptr", hwnd, "int", 35, "uint*", capRef, "int", 4)
+            try DllCall("dwmapi\DwmSetWindowAttribute", "ptr", hwnd, "int", 36, "uint*", txtRef, "int", 4)
+        }
+    }
+
+    static ApplyWindowEffects(hwnd) {
+        if !hwnd
+            return
+        this.ApplyWindowChrome(hwnd)
+        if (this.WindowOpacity < 255) {
+            try WinSetTransparent(this.WindowOpacity, "ahk_id " hwnd)
+        }
+    }
+
+    static StyleControl(ctrl, ctrlType) {
+        if !this.NativeDarkControls || !IsObject(ctrl)
+            return
+        t := StrLower(Trim(String(ctrlType)))
+        isDark := this.IS_DARK
+
+        switch t {
+            case "button":
+                try DllCall("uxtheme\SetWindowTheme", "ptr", ctrl.Hwnd, "wstr", isDark ? "DarkMode_Explorer" : "Explorer", "ptr", 0)
+            case "edit":
+                try DllCall("uxtheme\SetWindowTheme", "ptr", ctrl.Hwnd, "wstr", isDark ? "DarkMode_Explorer" : "Explorer", "ptr", 0)
+            case "combobox", "dropdownlist", "ddl":
+                try DllCall("uxtheme\SetWindowTheme", "ptr", ctrl.Hwnd, "wstr", isDark ? "DarkMode_CFD" : "CFD", "ptr", 0)
+            case "listview":
+                try DllCall("uxtheme\SetWindowTheme", "ptr", ctrl.Hwnd, "wstr", isDark ? "DarkMode_Explorer" : "Explorer", "ptr", 0)
+                try {
+                    hdrHwnd := SendMessage(0x101F, 0, 0, ctrl.Hwnd) ; LVM_GETHEADER
+                    if hdrHwnd
+                        DllCall("uxtheme\SetWindowTheme", "ptr", hdrHwnd, "wstr", isDark ? "DarkMode_ItemsView" : "ItemsView", "ptr", 0)
+                }
+        }
+    }
+
+    ; --- 3. MONITOR-AWARE CENTERED TOAST NOTIFICATION ENGINE ---
 
     static ShowToast(msg, duration := 1300, accentColor := "", force := false) {
         if (!force && FocusGuard.ShouldSuppressToasts())
@@ -158,11 +363,12 @@ class Theme {
         g.BackColor := this.BG_DARK
         g.MarginX := 0
         g.MarginY := 0
+        this.ApplyWindowChrome(g.Hwnd, true)
 
         ; Left accent stripe + message
         bar := g.Add("Text", "x0 y0 w5 h38 Background" accent)
         g.SetFont("s11 Bold c" this.TEXT, "Segoe UI")
-        txt := g.Add("Text", "x16 y9 Background" this.BG_DARK " c" this.TEXT, msg)
+        g.Add("Text", "x16 y9 Background" this.BG_DARK " c" this.TEXT, msg)
 
         ; Compute auto width/height cleanly before positioning on active monitor
         g.Show("AutoSize Hide")
@@ -191,6 +397,8 @@ class Theme {
             this._ToastGui := 0
         }
     }
+
+    ; --- 4. DISPLAY WORK-AREA, URI ENCODING & ENV HELPERS ---
 
     static GetMonitorAt(x, y) {
         Loop MonitorGetCount() {

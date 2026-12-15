@@ -738,6 +738,7 @@ class UsageTracker {
         g.BackColor := Theme.BG_DARK
         g.MarginX := 0
         g.MarginY := 0
+        Theme.ApplyWindowChrome(g.Hwnd, true)
 
         bar := g.Add("Text", "x0 y0 w5 h150 Background" Theme.ACCENT)
 
@@ -768,6 +769,8 @@ class UsageTracker {
         nextBtn   := g.Add("Button", "x+6 yp w84 h26", "Next Tip")
         ignoreBtn := g.Add("Button", "x+6 yp w96 h26", "Ignore Tool")
         muteBtn   := g.Add("Button", "x+6 yp w88 h26", "Mute Tips")
+        for _, b in [closeBtn, tryBtn, nextBtn, ignoreBtn, muteBtn]
+            Theme.StyleControl(b, "Button")
         g.Add("Text", "x16 y+10 w10 h2 Background" Theme.BG_DARK) ; bottom padding
 
         tryBtn.OnEvent("Click",    (*) => this._OnNudgeTryNow())

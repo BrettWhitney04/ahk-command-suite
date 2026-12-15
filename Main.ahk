@@ -198,6 +198,16 @@ InitSuite() {
         tag := (tid == Theme.ActivePresetId) ? " [Active]" : ""
         CommandPalette.RegisterCommand("Theme: " tName tag, MakeThemeSwitchHandler(tid), "Suite & Settings / Color Themes", "", "Switch UI color theme to " tName " (saves to config/local.json)")
     }
+    for _, cOpt in [{id: "rounded", label: "Rounded (Win11)"}, {id: "subtle", label: "Subtle"}, {id: "sharp", label: "Sharp"}] {
+        cTag := (Theme.Corners == cOpt.id) ? " [Active]" : ""
+        CommandPalette.RegisterCommand("Style: Window Corners — " cOpt.label cTag, MakeThemeOptionHandler("corners", cOpt.id), "Suite & Settings / Color Themes", "", "Set Windows 11 window corner style (saves to config/local.json)")
+    }
+    borderTag := Theme.AccentBorder ? " [ON]" : " [OFF]"
+    CommandPalette.RegisterCommand("Style: Toggle Accent Window Border" borderTag, (*) => UpdateThemeOption("accentBorder", !Theme.AccentBorder), "Suite & Settings / Color Themes", "", "Toggle glowing accent-colored window border (saves to config/local.json)")
+    for _, oOpt in [{val: 255, label: "Opaque (100%)"}, {val: 248, label: "Sleek (97%)"}, {val: 237, label: "Translucent (93%)"}] {
+        oTag := (Theme.WindowOpacity == oOpt.val) ? " [Active]" : ""
+        CommandPalette.RegisterCommand("Style: Window Opacity — " oOpt.label oTag, MakeThemeOptionHandler("opacity", oOpt.val), "Suite & Settings / Color Themes", "", "Set window opacity across suite GUIs (saves to config/local.json)")
+    }
 
     ; 7. Programmable Macro Keys (F13-F24) & Live Hotkey Cheat Sheet
     BindMacroKeys(Settings, ActiveProfile)
@@ -617,6 +627,25 @@ SetupTrayMenu() {
         if (tid == Theme.ActivePresetId)
             themeMenu.Check(tName)
     }
+    themeMenu.Add()
+    styleMenu := Menu()
+    for _, cOpt in [{id: "rounded", label: "Corners: Rounded (Win11)"}, {id: "subtle", label: "Corners: Subtle"}, {id: "sharp", label: "Corners: Sharp"}] {
+        styleMenu.Add(cOpt.label, MakeThemeOptionHandler("corners", cOpt.id))
+        if (Theme.Corners == cOpt.id)
+            styleMenu.Check(cOpt.label)
+    }
+    styleMenu.Add()
+    accentBorderLabel := "Accent Window Border"
+    styleMenu.Add(accentBorderLabel, (*) => UpdateThemeOption("accentBorder", !Theme.AccentBorder))
+    if Theme.AccentBorder
+        styleMenu.Check(accentBorderLabel)
+    styleMenu.Add()
+    for _, oOpt in [{val: 255, label: "Opacity: Opaque (100%)"}, {val: 248, label: "Opacity: Sleek (97%)"}, {val: 237, label: "Opacity: Translucent (93%)"}] {
+        styleMenu.Add(oOpt.label, MakeThemeOptionHandler("opacity", oOpt.val))
+        if (Theme.WindowOpacity == oOpt.val)
+            styleMenu.Check(oOpt.label)
+    }
+    themeMenu.Add("Window Style", styleMenu)
     layoutMenu.Add("Color Theme", themeMenu)
     layoutMenu.Add()
 
@@ -664,10 +693,18 @@ MakeThemeSwitchHandler(presetId) {
     return (*) => SwitchTheme(presetId)
 }
 
+MakeThemeOptionHandler(optKey, optVal) {
+    return (*) => UpdateThemeOption(optKey, optVal)
+}
+
 SwitchTheme(presetId) {
-    Global LocalSettingsPath
     if !Theme.Presets.Has(presetId)
         return
+    UpdateThemeOption("preset", presetId)
+}
+
+UpdateThemeOption(optKey, optVal) {
+    Global LocalSettingsPath, ActiveProfile
     if (ActiveProfile == "work" && !WorkProfile.CanReload())
         return
 
@@ -681,13 +718,13 @@ SwitchTheme(presetId) {
     }
     if (!localCfg.Has("theme") || !(localCfg["theme"] is Map))
         localCfg["theme"] := Map()
-    localCfg["theme"]["preset"] := presetId
+    localCfg["theme"][optKey] := optVal
 
     try {
         Json.SaveFile(LocalSettingsPath, localCfg, 2)
         NotifyInternalFileWrite(LocalSettingsPath)
     } catch as err {
-        Theme.ShowToast("Could not save theme: " err.Message, 2200, Theme.DANGER)
+        Theme.ShowToast("Could not save theme setting: " err.Message, 2200, Theme.DANGER)
         return
     }
     Reload()
