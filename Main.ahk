@@ -198,8 +198,9 @@ InitSuite() {
     BindMacroKeys(Settings, ActiveProfile)
     HotkeySheet.Init(Settings, ActiveProfile)
 
-    ; 8. System Tray Menu & Auto-Reload Watcher
+    ; 8. System Tray Menu, Daily Unused-Tool Scheduler & Auto-Reload Watcher
     SetupTrayMenu()
+    UsageTracker.StartNudgeScheduler()
     if (Settings.Has("suite") && Settings["suite"] is Map && Settings["suite"].Has("autoReloadOnEdit") && Settings["suite"]["autoReloadOnEdit"])
         StartAutoReloadWatcher()
 
@@ -370,6 +371,7 @@ ResolveMxAction(actionName, activeProfile) {
         case "hotkey_sheet":          return (*) => HotkeySheet.Toggle()
         case "crash_log":             return (*) => Diagnostics.OpenErrorLogViewer()
         case "usage_analytics":       return (*) => UsageTracker.OpenDashboard()
+        case "unused_tool_tip":       return (*) => UsageTracker.ShowUnusedToolNudge(true)
         case "health_check":          return (*) => Diagnostics.OpenHealthCheck()
         case "workspace_manager":     return (*) => WorkspaceLauncher.OpenManager()
         case "hotstring_generator":   return (*) => HotstringManager.Open()
@@ -619,6 +621,13 @@ SetupTrayMenu() {
     diagMenu := Menu()
     diagMenu.Add("Hotkey Cheat Sheet`tWin+Alt+/", (*) => HotkeySheet.Toggle())
     diagMenu.Add("Usage Analytics...", (*) => UsageTracker.OpenDashboard())
+    diagMenu.Add("Suggest an Unused Tool", (*) => UsageTracker.ShowUnusedToolNudge(true))
+    nudgeLabel := "Daily Unused-Tool Tips"
+    diagMenu.Add(nudgeLabel, (*) => UsageTracker.ToggleDailyNudge())
+    if UsageTracker.NudgeEnabled
+        diagMenu.Check(nudgeLabel)
+    UsageTracker.OnNudgeToggle := (isOn) => (isOn ? diagMenu.Check(nudgeLabel) : diagMenu.Uncheck(nudgeLabel))
+    diagMenu.Add()
     diagMenu.Add("Crash && Error Log...", (*) => Diagnostics.OpenErrorLogViewer())
     diagMenu.Add("Suite Health Check", (*) => Diagnostics.OpenHealthCheck())
     layoutMenu.Add("Diagnostics && Stats", diagMenu)
