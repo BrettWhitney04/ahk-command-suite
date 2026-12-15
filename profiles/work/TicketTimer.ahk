@@ -51,10 +51,10 @@ class TicketTimer {
         Hotkey("^!t",  (*) => this.Toggle())
         Hotkey("^!+t", (*) => this.TogglePause())
 
-        CommandPalette.RegisterCommand("Ticket Timer: Start / Stop",    (*) => this.Toggle(),           "Work", "Ctrl+Alt+T",       "Start or stop ticket timer with live top-center mini-HUD pill")
-        CommandPalette.RegisterCommand("Ticket Timer: Pause / Resume",  (*) => this.TogglePause(),      "Work", "Ctrl+Alt+Shift+T", "Pause or resume the active ticket timer (excludes paused time)")
-        CommandPalette.RegisterCommand("Ticket Timer: Summary (Today / Week)", (*) => this.ShowTodaySummary(), "Work", "",                 "Show Today, This Week, or All Time ticket logs with totals & avg time")
-        CommandPalette.RegisterCommand("Open Ticket Log CSV Folder",    (*) => this.OpenLogFolder(),    "Work", "",                 "Open folder containing ticket_logs.csv")
+        CommandPalette.RegisterCommand("Ticket Timer: Start / Stop",    (*) => this.Toggle(),           "Work & Support / Ticket Timer", "Ctrl+Alt+T",       "Start or stop ticket timer with live top-center mini-HUD pill")
+        CommandPalette.RegisterCommand("Ticket Timer: Pause / Resume",  (*) => this.TogglePause(),      "Work & Support / Ticket Timer", "Ctrl+Alt+Shift+T", "Pause or resume the active ticket timer (excludes paused time)")
+        CommandPalette.RegisterCommand("Ticket Timer: Summary (Today / Week)", (*) => this.ShowTodaySummary(), "Work & Support / Ticket Timer", "",                 "Show Today, This Week, or All Time ticket logs with totals & avg time")
+        CommandPalette.RegisterCommand("Open Ticket Log CSV Folder",    (*) => this.OpenLogFolder(),    "Work & Support / Ticket Timer", "",                 "Open folder containing ticket_logs.csv")
     }
 
     ; Reload safety hook called by Main.ahk so active timers are never silently lost

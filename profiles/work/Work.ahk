@@ -125,16 +125,16 @@ class WorkProfile {
     }
 
     static _RegisterCommands() {
-        CommandPalette.RegisterCommand("Search " this.HelpdeskName " Selection", (*) => this.SearchHelpdeskSelection(), "Helpdesk", "Ctrl+Shift+F",     "Open ticket ID directly (numeric or key like SUP-123) or search helpdesk")
-        CommandPalette.RegisterCommand("Ticket Hold Macro: 4 Hours",       (*) => this.SetHold("4 hours"),        "Helpdesk", "Ctrl+Shift+Alt+4", "Insert configured 4-hour hold note or slash command")
-        CommandPalette.RegisterCommand("Ticket Hold Macro: 24 Hours",      (*) => this.SetHold("24 hours"),       "Helpdesk", "Ctrl+Shift+Alt+1", "Insert configured 24-hour hold note or slash command")
-        CommandPalette.RegisterCommand("Ticket Hold Macro: 48 Hours",      (*) => this.SetHold("48 hours"),       "Helpdesk", "Ctrl+Shift+Alt+2", "Insert configured 48-hour hold note or slash command")
-        CommandPalette.RegisterCommand("Ticket Hold Macro: 72 Hours",      (*) => this.SetHold("72 hours"),       "Helpdesk", "Ctrl+Shift+Alt+3", "Insert configured 72-hour hold note or slash command")
+        CommandPalette.RegisterCommand("Search " this.HelpdeskName " Selection", (*) => this.SearchHelpdeskSelection(), "Work & Support / Helpdesk & Macros",   "Ctrl+Shift+F",     "Open ticket ID directly (numeric or key like SUP-123) or search helpdesk")
+        CommandPalette.RegisterCommand("Ticket Hold Macro: 4 Hours",       (*) => this.SetHold("4 hours"),        "Work & Support / Helpdesk & Macros",   "Ctrl+Shift+Alt+4", "Insert configured 4-hour hold note or slash command")
+        CommandPalette.RegisterCommand("Ticket Hold Macro: 24 Hours",      (*) => this.SetHold("24 hours"),       "Work & Support / Helpdesk & Macros",   "Ctrl+Shift+Alt+1", "Insert configured 24-hour hold note or slash command")
+        CommandPalette.RegisterCommand("Ticket Hold Macro: 48 Hours",      (*) => this.SetHold("48 hours"),       "Work & Support / Helpdesk & Macros",   "Ctrl+Shift+Alt+2", "Insert configured 48-hour hold note or slash command")
+        CommandPalette.RegisterCommand("Ticket Hold Macro: 72 Hours",      (*) => this.SetHold("72 hours"),       "Work & Support / Helpdesk & Macros",   "Ctrl+Shift+Alt+3", "Insert configured 72-hour hold note or slash command")
         if (this.CustomPortalUrl != "")
-            CommandPalette.RegisterCommand("Open Custom Portal",           (*) => this.OpenCustomPortal(),        "Work",     "Ctrl+Shift+S",     "Open customPortalUrl configured in settings.json")
-        CommandPalette.RegisterCommand("Open Calculator",                  (*) => Run("calc.exe"),                "Work",     "Ctrl+Shift+C",     "Launch Windows Calculator")
-        CommandPalette.RegisterCommand("Open Notepad++",                   (*) => this.OpenNotepadPlusPlus(),     "Work",     "Ctrl+Shift+A",     "Launch Notepad++")
-        CommandPalette.RegisterCommand("Clean Downloads Folder",           (*) => this.OpenDownloadsCleanup(),   "Work",     "Win+Alt+D",        "Preview and clear Downloads (Recycle Bin or Permanent Delete for sensitive files)")
+            CommandPalette.RegisterCommand("Open Custom Portal",           (*) => this.OpenCustomPortal(),        "Work & Support / Work Apps & Cleanup", "Ctrl+Shift+S",     "Open customPortalUrl configured in settings.json")
+        CommandPalette.RegisterCommand("Open Calculator",                  (*) => Run("calc.exe"),                "Work & Support / Work Apps & Cleanup", "Ctrl+Shift+C",     "Launch Windows Calculator")
+        CommandPalette.RegisterCommand("Open Notepad++",                   (*) => this.OpenNotepadPlusPlus(),     "Work & Support / Work Apps & Cleanup", "Ctrl+Shift+A",     "Launch Notepad++")
+        CommandPalette.RegisterCommand("Clean Downloads Folder",           (*) => this.OpenDownloadsCleanup(),   "Work & Support / Work Apps & Cleanup", "Win+Alt+D",        "Preview and clear Downloads (Recycle Bin or Permanent Delete for sensitive files)")
     }
 
     ; --- 3. HELPDESK / PSA URL HELPERS, HOLD MACROS, LAUNCHERS & CAPSLOCK MACRO ---

@@ -27,7 +27,7 @@ class FollowUpQueue {
         this._LoadData()
 
         Hotkey("#!q", (*) => this.Toggle())
-        CommandPalette.RegisterCommand("Ticket Follow-Up Queue", (*) => this.Toggle(), "Work", "Win+Alt+Q", "Manage callbacks & ticket follow-ups with 1-click Helpdesk launch")
+        CommandPalette.RegisterCommand("Ticket Follow-Up Queue", (*) => this.Toggle(), "Work & Support / Scratchpad & Queues", "Win+Alt+Q", "Manage callbacks & ticket follow-ups with 1-click Helpdesk launch")
     }
 
     ; --- 2. DARK-SLATE FOLLOW-UP QUEUE DRAWER GUI ---

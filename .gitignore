@@ -1,6 +1,11 @@
 # Machine-local config & hotstring overrides (survive ZIP updates)
 config/local.json
 config/hotstrings/local.json
+config/workspaces.json
+config/palette_usage.json
+config/usage_stats.json
+config/error_log.json
+config/quick_notes.json
 
 # Runtime user data (never commit local notes, queues, logs, or exports)
 config/scratchpad_history.json

@@ -147,20 +147,20 @@ class FancyZones {
     }
 
     static _RegisterCommands() {
-        CommandPalette.RegisterCommand("FancyZones: Next Preset", (*) => this.CyclePreset(1), "FancyZones", "Win+Alt+P", "Cycle to the next window zone layout preset")
-        CommandPalette.RegisterCommand("FancyZones: Previous Preset", (*) => this.CyclePreset(-1), "FancyZones", "Win+Alt+[", "Cycle to the previous zone layout preset")
-        CommandPalette.RegisterCommand("FancyZones: Preview Active Layout", (*) => this.PreviewZones(1100), "FancyZones", "", "Briefly flash the current FancyZones overlay")
-        CommandPalette.RegisterCommand("FancyZones: Next Zone", (*) => this.CycleZone(1), "FancyZones", "Win+Alt+Right", "Move active window to next zone")
-        CommandPalette.RegisterCommand("FancyZones: Previous Zone", (*) => this.CycleZone(-1), "FancyZones", "Win+Alt+Left", "Move active window to previous zone")
-        CommandPalette.RegisterCommand("FancyZones: Swap with Center Spotlight", (*) => this.SwapWithCenter(), "FancyZones", "Win+Alt+Enter", "Swap active side window with the window in Center Main")
-        CommandPalette.RegisterCommand("FancyZones: Smart Focus Expand (70%)", (*) => this.ToggleFocusExpand(), "FancyZones", "Win+Alt+Up", "Toggle 70% wide-center focus view and restore previous size")
+        CommandPalette.RegisterCommand("FancyZones: Next Preset", (*) => this.CyclePreset(1), "Windows & Layout / FancyZones", "Win+Alt+P", "Cycle to the next window zone layout preset")
+        CommandPalette.RegisterCommand("FancyZones: Previous Preset", (*) => this.CyclePreset(-1), "Windows & Layout / FancyZones", "Win+Alt+[", "Cycle to the previous zone layout preset")
+        CommandPalette.RegisterCommand("FancyZones: Preview Active Layout", (*) => this.PreviewZones(1100), "Windows & Layout / FancyZones", "", "Briefly flash the current FancyZones overlay")
+        CommandPalette.RegisterCommand("FancyZones: Next Zone", (*) => this.CycleZone(1), "Windows & Layout / FancyZones", "Win+Alt+Right", "Move active window to next zone")
+        CommandPalette.RegisterCommand("FancyZones: Previous Zone", (*) => this.CycleZone(-1), "Windows & Layout / FancyZones", "Win+Alt+Left", "Move active window to previous zone")
+        CommandPalette.RegisterCommand("FancyZones: Swap with Center Spotlight", (*) => this.SwapWithCenter(), "Windows & Layout / FancyZones", "Win+Alt+Enter", "Swap active side window with the window in Center Main")
+        CommandPalette.RegisterCommand("FancyZones: Smart Focus Expand (70%)", (*) => this.ToggleFocusExpand(), "Windows & Layout / FancyZones", "Win+Alt+Up", "Toggle 70% wide-center focus view and restore previous size")
 
         for _, pid in this.PresetOrder {
             preset := this.Presets[pid]
             CommandPalette.RegisterCommand(
                 "Zone Preset: " preset.name,
                 this._MakePresetSwitcher(pid),
-                "FancyZones",
+                "Windows & Layout / FancyZones / Zone Presets",
                 "",
                 "Switch FancyZones layout to " preset.name " (" preset.zones.Length " zones)"
             )
@@ -237,26 +237,44 @@ class FancyZones {
         }
     }
 
-    static SnapToZone(zoneIdx, hwnd := "A") {
+    static SnapToZone(zoneIdx, hwnd := "A", monitorIdx := 0) {
         if !WinExist(hwnd) || (zoneIdx < 1 || zoneIdx > this.Zones.Length)
             return
 
         this.CurrentZoneCycle := zoneIdx
         z := this.Zones[zoneIdx]
+        this.SnapToRect(z.x, z.y, z.w, z.h, hwnd, monitorIdx)
+    }
+
+    static SnapToRect(rx, ry, rw, rh, hwnd := "A", monitorIdx := 0) {
+        if !WinExist(hwnd)
+            return
+
         WinGetPos(&wx, &wy, &ww, &wh, hwnd)
-        mon := Theme.GetMonitorAt(wx + ww // 2, wy + wh // 2)
-        MonitorGetWorkArea(mon, &mLeft, &mTop, &mRight, &mBottom)
+        curMon := Theme.GetMonitorAt(wx + ww // 2, wy + wh // 2)
+        monCount := MonitorGetCount()
+        if (monitorIdx >= 1 && monitorIdx <= monCount)
+            targetMon := monitorIdx
+        else if (monitorIdx > monCount)
+            targetMon := MonitorGetPrimary()
+        else
+            targetMon := curMon
+
+        MonitorGetWorkArea(targetMon, &mLeft, &mTop, &mRight, &mBottom)
         mW := mRight - mLeft
         mH := mBottom - mTop
+        tx := Round(mLeft + rx * mW) + this.BorderComp.x
+        ty := Round(mTop  + ry * mH) + this.BorderComp.y
+        tw := Round(rw    * mW)      + this.BorderComp.w
+        th := Round(rh    * mH)      + this.BorderComp.h
 
         WinRestore(hwnd)
-        WinMove(
-            Round(mLeft + z.x * mW) + this.BorderComp.x,
-            Round(mTop  + z.y * mH) + this.BorderComp.y,
-            Round(z.w   * mW)       + this.BorderComp.w,
-            Round(z.h   * mH)       + this.BorderComp.h,
-            hwnd
-        )
+        WinMove(tx, ty, tw, th, hwnd)
+        ; Re-apply once after crossing monitors so Windows 11 Per-Monitor DPI scaling settles cleanly
+        if (targetMon != curMon) {
+            Sleep(40)
+            WinMove(tx, ty, tw, th, hwnd)
+        }
     }
 
     static CycleZone(step) {

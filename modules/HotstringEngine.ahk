@@ -15,6 +15,9 @@ class HotstringEngine {
     static SharedPath    := ""
     static WorkPath      := ""
     static LocalPath     := ""
+    static IsPasting            := false ; Guard read by ClipboardHistory to ignore automated pastes
+    static IgnoreClipboardUntil := 0     ; Tick threshold after PasteText() finishes restoring clipboard
+    static _HotIfCond          := (*) => !FocusGuard.ShouldSuppressHotstrings()
 
     static Init(activeProfile, sharedJsonPath, workJsonPath := "", localJsonPath := "", repoUrl := "") {
         this.Entries := []
@@ -50,7 +53,7 @@ class HotstringEngine {
         CommandPalette.RegisterCommand(
             "Hotstrings: Sync to GitHub (Browser)",
             (*) => this.SyncToGitHubBrowser(),
-            "Suite",
+            "Suite & Settings / Suite Tools",
             "",
             "Merge local hotstrings if any, copy JSON, and open GitHub web editor (zero installs)"
         )
@@ -130,11 +133,13 @@ class HotstringEngine {
         this.ByTrigger[key] := entry
 
         fn := this._MakeCallback(entry)
+        HotIf(this._HotIfCond)
         try {
             Hotstring(hsSpec, fn, "On")
         } catch as err {
             Theme.ShowToast("Failed to register '" entry.trigger "': " err.Message, 2500, Theme.DANGER)
         }
+        HotIf()
     }
 
     static _UnregisterTrigger(trigger, options := "") {
@@ -157,7 +162,9 @@ class HotstringEngine {
 
         cleanOpts := StrReplace(StrReplace(options, "X", ""), "x", "")
         hsSpec := ":" cleanOpts "X:" trigger
+        HotIf(this._HotIfCond)
         try Hotstring(hsSpec, "Off")
+        HotIf()
     }
 
     static _MakeCallback(entry) {
@@ -165,6 +172,7 @@ class HotstringEngine {
     }
 
     static ExecuteEntry(entry, copyOnly := false) {
+        try UsageTracker.Record("HS", entry.trigger)
         textToPaste := this.ResolveText(entry)
         if (textToPaste == "") {
             Theme.ShowToast("Hotstring '" entry.trigger "' resolved empty", 1600, Theme.WARNING)
@@ -349,23 +357,29 @@ class HotstringEngine {
         Sleep(40)
         KeyWait("Shift", "T0.2")
 
-        saved := ClipboardAll()
-        A_Clipboard := ""
-        Loop 30 {
-            if (A_Clipboard == "")
-                break
-            Sleep(10)
-        }
+        this.IsPasting := true
+        try {
+            saved := ClipboardAll()
+            A_Clipboard := ""
+            Loop 30 {
+                if (A_Clipboard == "")
+                    break
+                Sleep(10)
+            }
 
-        A_Clipboard := text
-        if ClipWait(1, 0) { ; 0 = wait specifically for text on clipboard
-            Sleep(40)       ; Let Windows 11 Clipboard History (Win+V) finish its hook before pasting
-            SendInput("{Shift up}^v")
-            Sleep(280)      ; Give WinUI3 Notepad / Electron apps time to consume the paste before restoring
-        } else {
-            Theme.ShowToast("Error: Clipboard timeout", 1800, Theme.DANGER)
+            A_Clipboard := text
+            if ClipWait(1, 0) { ; 0 = wait specifically for text on clipboard
+                Sleep(40)       ; Let Windows 11 Clipboard History (Win+V) finish its hook before pasting
+                SendInput("{Shift up}^v")
+                Sleep(280)      ; Give WinUI3 Notepad / Electron apps time to consume the paste before restoring
+            } else {
+                Theme.ShowToast("Error: Clipboard timeout", 1800, Theme.DANGER)
+            }
+            A_Clipboard := saved
+        } finally {
+            this.IgnoreClipboardUntil := A_TickCount + 350
+            this.IsPasting := false
         }
-        A_Clipboard := saved
     }
 
     static GetCategories() {

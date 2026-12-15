@@ -38,13 +38,15 @@ class SupportScratchpad {
         this._LoadData()
 
         Hotkey("^+Space", (*) => this.Toggle())
+        Hotkey("#!e",     (*) => this.SmartFillFromSelection())
 
         ; Ctrl+T inserts a live [h:mm tt] timestamp at cursor while Scratchpad is active
         HotIf((*) => this.IsActive())
         Hotkey("^t", (*) => this.InsertTimestampAtCursor())
         HotIf()
 
-        CommandPalette.RegisterCommand("Support Scratchpad", (*) => this.Toggle(), "Work", "Ctrl+Shift+Space", "Toggle Support Scratchpad with live call timer & JSON history")
+        CommandPalette.RegisterCommand("Support Scratchpad",                 (*) => this.Toggle(),                 "Work & Support / Scratchpad & Queues", "Ctrl+Shift+Space", "Toggle Support Scratchpad with live call timer & JSON history")
+        CommandPalette.RegisterCommand("Support Scratchpad: Smart Auto-Fill", (*) => this.SmartFillFromSelection(), "Work & Support / Scratchpad & Queues", "Win+Alt+E",        "Parse selected text or clipboard into Scratchpad fields (Name, Company, Email, Phone, Ticket #)")
         CommandPalette.RegisterSearchProvider(() => this.GetPaletteItems())
     }
 
@@ -317,6 +319,165 @@ class SupportScratchpad {
         if (StrLen(digits) != 10)
             return ""
         return "(" SubStr(digits, 1, 3) ") " SubStr(digits, 4, 3) "-" SubStr(digits, 7, 4)
+    }
+
+    static ParseContactText(rawText) {
+        raw := Trim(String(rawText), " `t`r`n")
+        res := Map("company", "", "contact", "", "ticket", "", "email", "", "phone", "", "additional", "")
+        if (raw == "")
+            return res
+
+        ; 1. Email address
+        if RegExMatch(raw, "([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})", &em)
+            res["email"] := em[1]
+
+        ; 2. Ticket # (labeled or #digits)
+        if RegExMatch(raw, "i)(?:ticket|case|ref|inc)\s*#?\s*:?\s*(\d{4,10})\b", &tm)
+            res["ticket"] := tm[1]
+        else if RegExMatch(raw, "#(\d{4,10})\b", &tm)
+            res["ticket"] := tm[1]
+
+        ; 3. US Phone number (skip IDs immediately prefixed by '#')
+        pos := 1
+        while RegExMatch(raw, "(?:\+?1[\s.\-]?)?(?:\(\d{3}\)|\d{3})[\s.\-]?\d{3}[\s.\-]?\d{4}\b", &pm, pos) {
+            before := (pm.Pos > 1) ? SubStr(raw, pm.Pos - 1, 1) : ""
+            if (before != "#" && !(before ~= "[A-Za-z0-9]")) {
+                fmtPhone := this._TryFormatPhone(pm[0])
+                if (fmtPhone != "") {
+                    res["phone"] := fmtPhone
+                    break
+                }
+            }
+            pos := pm.Pos + pm.Len
+        }
+
+        ; 4. Explicit labeled lines & signature fallbacks
+        sigCompany := ""
+        sigContact := ""
+        norm := StrReplace(raw, "`r`n", "`n")
+        Loop Parse, norm, "`n" {
+            line := Trim(A_LoopField, " `t")
+            if (line == "")
+                continue
+
+            if RegExMatch(line, "i)^(?:company|organization|org|customer|client|account|business)\s*:\s*(.+)$", &m) {
+                if (res["company"] == "")
+                    res["company"] := Trim(m[1])
+                continue
+            }
+            if RegExMatch(line, "i)^(?:caller\s*name|contact\s*name|requester\s*name|requester|caller|contact|name|from)\s*:\s*(.+)$", &m) {
+                if (res["contact"] == "") {
+                    cleanedName := RegExReplace(m[1], "\s*<[^>]+>\s*", "")
+                    cleanedName := Trim(RegExReplace(cleanedName, "\s*\([^)]*@[^)]*\)\s*", ""), ' "`'<>')
+                    if (cleanedName != "" && !InStr(cleanedName, "@"))
+                        res["contact"] := cleanedName
+                }
+                continue
+            }
+            if RegExMatch(line, "i)^(?:subject|issue(?:\s*reported)?|summary|re)\s*:\s*(.+)$", &m) {
+                if (res["additional"] == "")
+                    res["additional"] := Trim(m[1])
+                continue
+            }
+
+            ; Signature heuristics (ignore lines containing email, URL, phone, #ticket, or label:)
+            if (InStr(line, "@") || (line ~= "i)https?://|www\.") || InStr(line, ":"))
+                continue
+            if (this._TryFormatPhone(line) != "" || (line ~= "(?:\(\d{3}\)|\d{3})[\s.\-]?\d{3}[\s.\-]?\d{4}"))
+                continue
+            if (line ~= "#\d{4,10}")
+                continue
+
+            if (sigCompany == "" && StrLen(line) <= 65 && (line ~= "i)\b(?:LLC|Inc\.?|Corp\.?|Corporation|Ltd\.?|Co\.|Group|Services|Solutions|Systems|Technologies|Partners|Consulting|Medical|Dental|Law|Enterprises)\b")) {
+                sigCompany := line
+                continue
+            }
+            if (sigContact == "" && (line ~= "^[A-Z][A-Za-z'’\-]+(?:\s+[A-Z]\.?)?\s+[A-Z][A-Za-z'’\-]+$") && StrLen(line) <= 45) {
+                sigContact := line
+                continue
+            }
+        }
+
+        if (res["company"] == "" && sigCompany != "")
+            res["company"] := sigCompany
+        if (res["contact"] == "" && sigContact != "" && sigContact != res["company"])
+            res["contact"] := sigContact
+
+        return res
+    }
+
+    static SmartFillFromSelection(*) {
+        try UsageTracker.Record("CMD", "Support Scratchpad: Smart Auto-Fill")
+        raw := ""
+        try {
+            HotstringEngine.IsPasting := true
+            saved := ClipboardAll()
+            A_Clipboard := ""
+            SendInput("^c")
+            if ClipWait(0.35, 0)
+                raw := A_Clipboard
+            A_Clipboard := saved
+            if (Trim(raw, " `t`r`n") == "")
+                raw := A_Clipboard
+        } catch {
+            try raw := A_Clipboard
+        } finally {
+            HotstringEngine.IgnoreClipboardUntil := A_TickCount + 350
+            try HotstringEngine.IsPasting := false
+        }
+
+        parsed := this.ParseContactText(raw)
+        filledLabels := []
+        labelMap := Map(
+            "company", "Company",
+            "contact", "Contact",
+            "ticket",  "Ticket #",
+            "email",   "Email",
+            "phone",   "Phone",
+            "additional", "Issue"
+        )
+        for _, k in ["company", "contact", "ticket", "email", "phone", "additional"] {
+            if (parsed[k] != "")
+                filledLabels.Push(labelMap[k])
+        }
+
+        if (filledLabels.Length == 0) {
+            Theme.ShowToast("No contact info detected to auto-fill", 1600, Theme.WARNING)
+            return
+        }
+
+        if !IsObject(this._Gui)
+            this._BuildGui()
+
+        ; Archive current record first if incoming text belongs to a different Ticket #
+        curRec := this._ReadFieldsAsRecord()
+        curTkt := curRec.Has("ticket") ? Trim(String(curRec["ticket"])) : ""
+        if (parsed["ticket"] != "" && curTkt != "" && parsed["ticket"] != curTkt && this._RecordHasContent(curRec)) {
+            this.ArchiveRecord(curRec)
+            for _, ctrl in this._Fields
+                ctrl.Value := ""
+            for _, chk in this._Checks
+                chk.Value := 0
+        }
+
+        for _, k in ["company", "contact", "ticket", "email", "phone", "additional"] {
+            if (parsed[k] != "" && this._Fields.Has(k))
+                this._Fields[k].Value := parsed[k]
+        }
+
+        this._SaveDraftOnly()
+        this._RefreshHistoryDropdown()
+        this._Gui.Show()
+        this._Visible := true
+        if (Trim(this._Fields["company"].Value) == "")
+            this._Fields["company"].Focus()
+        else
+            this._Fields["notes"].Focus()
+
+        summary := ""
+        for idx, lbl in filledLabels
+            summary .= (idx > 1 ? ", " : "") lbl
+        Theme.ShowToast("Auto-filled: " summary, 1800, Theme.SUCCESS)
     }
 
     ; --- 4. JSON PERSISTENCE, HISTORY ARCHIVING & TIMER SYNC ---

@@ -59,13 +59,13 @@ class WindowClipboard {
     }
 
     static _RegisterCommands() {
-        CommandPalette.RegisterCommand("Toggle Always-on-Top",       (*) => this.ToggleAlwaysOnTop(),  "Window",    "Win+Space / Alt+T", "Pin or unpin the active window above others")
-        CommandPalette.RegisterCommand("Center Active Window",       (*) => this.CenterActiveWindow(), "Window",    "Win+C",             "Resize & center active window on current monitor")
-        CommandPalette.RegisterCommand("Toggle Click-Through Overlay", (*) => this.ToggleClickThrough(),   "Window",    "Ctrl+Alt+O",        "Make active window ghosted & click-through, or restore it")
-        CommandPalette.RegisterCommand("Screen-Share Privacy Mode",    (*) => this.TogglePrivacyMode(),    "Window",    "Win+Alt+H",         "Minimize all windows except active one (toggle again to restore)")
-        CommandPalette.RegisterCommand("Paste as Plain Text",          (*) => this.PastePlainText(),       "Clipboard", "Ctrl+Shift+V",      "Strip rich formatting and paste plain text")
-        CommandPalette.RegisterCommand("Clean Single-Line Paste",      (*) => this.PasteCleanSingleLine(), "Clipboard", "Win+Alt+V",         "Strip line breaks, tabs & extra spaces and paste as one clean line")
-        CommandPalette.RegisterCommand("Cycle Selected Text Case",     (*) => this.CycleSelectedCase(),    "Clipboard", "Win+Alt+U",         "Cycle selection between lower, UPPER, and Title Case")
+        CommandPalette.RegisterCommand("Toggle Always-on-Top",       (*) => this.ToggleAlwaysOnTop(),  "Windows & Layout / Window Controls",         "Win+Space / Alt+T", "Pin or unpin the active window above others")
+        CommandPalette.RegisterCommand("Center Active Window",       (*) => this.CenterActiveWindow(), "Windows & Layout / Window Controls",         "Win+C",             "Resize & center active window on current monitor")
+        CommandPalette.RegisterCommand("Toggle Click-Through Overlay", (*) => this.ToggleClickThrough(),   "Windows & Layout / Window Controls",         "Ctrl+Alt+O",        "Make active window ghosted & click-through, or restore it")
+        CommandPalette.RegisterCommand("Screen-Share Privacy Mode",    (*) => this.TogglePrivacyMode(),    "Windows & Layout / Window Controls",         "Win+Alt+H",         "Minimize all windows except active one (toggle again to restore)")
+        CommandPalette.RegisterCommand("Paste as Plain Text",          (*) => this.PastePlainText(),       "Clipboard, Files & Text / Clipboard & OCR",  "Ctrl+Shift+V",      "Strip rich formatting and paste plain text")
+        CommandPalette.RegisterCommand("Clean Single-Line Paste",      (*) => this.PasteCleanSingleLine(), "Clipboard, Files & Text / Clipboard & OCR",  "Win+Alt+V",         "Strip line breaks, tabs & extra spaces and paste as one clean line")
+        CommandPalette.RegisterCommand("Cycle Selected Text Case",     (*) => this.CycleSelectedCase(),    "Clipboard, Files & Text / Text & Utilities", "Win+Alt+U",         "Cycle selection between lower, UPPER, and Title Case")
     }
 
     static ToggleAlwaysOnTop(*) {

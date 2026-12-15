@@ -12,12 +12,13 @@
 
 ## Highlights
 
-- **Unified Command Palette (`Ctrl+Alt+Space`)** — Dark-slate launcher with folder browsing, global fuzzy search, live inline calculator (`= (482.50 + 195.25) / 2`), instant window switcher (`Win+Alt+W`), `Ctrl+Enter` copy-only mode, and 1-click **Home ↔ Work** profile toggling.
-- **Custom FancyZones (Any Monitor)** — Works on standard 16:9 / 16:10, dual monitors, and wide displays with 8 JSON-configurable presets (2-Column, 2×2 Grid, 3-Column, Thirds, 5-Zone, 6-Zone, 4-Column, Wide Focus), `Shift+Drag` snap, `Ctrl+Shift+Drag` multi-zone spanning, **Swap-to-Center Spotlight** (`Win+Alt+Enter`), and **70% Smart Focus Expand** (`Win+Alt+Up`).
+- **Unified Command Palette (`Ctrl+Alt+Space`)** — Dark-slate launcher with multi-level nested folders (`Parent / Child / Grandchild`), dynamic **`★ Frequently Used`** folder + usage-weighted ranking, global fuzzy search (`%` Documents & `%:` folder switcher, `&` Recent Downloads/Desktop/Screenshots, `$` RAM Clipboard History, `=` calculator / `72f to c` & `2.5 gb to mb` units / `2pm est` timezones / `+10bd` SLA dates / `pass` & `uuid` secret generators, `#` open windows, `@` scratchpad), `Ctrl+Enter` copy mode, `Alt+Enter` Explorer reveal, and 1-click **Home ↔ Work** profile toggling.
+- **Custom FancyZones & Visual Multi-Monitor Workspaces** — Works cleanly across 16:9 / 16:10, dual displays of mixed sizes/DPIs, and ultrawide monitors with 8 JSON presets, `Shift+Drag` snap, `Ctrl+Shift+Drag` spanning, **Swap-to-Center Spotlight** (`Win+Alt+Enter`), **70% Smart Focus Expand** (`Win+Alt+Up`), plus a **Workspace Layout Launcher** with 1-click **Capture Open Windows**.
 - **JSON Hotstring Engine + Live GUI Manager (`Ctrl+Alt+A`)** — Dynamic `:X:` hotstrings with clipboard-safe pasting, weekend-skipping business-day math (`{{date+5bd:MM/dd/yyyy}}`), interactive fill-in-the-blank modals (`{{prompt:Label|Default}}`), 1-click token toolbar, and zero-Git browser sync to GitHub.
-- **Window & Clipboard QoL** — Always-on-Top, Center Window, Opacity Scroll, Click-Through Overlay, **Screen-Share Privacy Mode** (`Win+Alt+H`), Plain-Text & Single-Line Clean Paste, Case Cycler, Phone Formatter, Sensitive ID Masker (`****1234`), and a **native Win32 `Edit` `Ctrl+Backspace` fix** (deletes the previous word cleanly instead of typing `▯`).
+- **Window, Capture, File & Clipboard QoL** — **Clipboard Queue** (`Win+Shift+C`/`Win+Shift+V` FIFO multi-copy/paste), **RAM Clipboard History** (`Win+Alt+C` / `$`), **Windows 11 Screen OCR** (`Win+Alt+X`), **Smart Text Transformer** (`Win+Alt+T`), **Offline QR Code Popup** (`Win+Alt+J`), **Secret-Safe Password/Passphrase/UUID Generator** (bypasses history & auto-clears), **File Checksum Verifier** (`SHA-256`/`MD5`), **Clean URL Stripper**, **Quick Notes** (`Win+Alt+N`), **Pinned Project Folders**, Always-on-Top, Center Window, Click-Through Overlay, **Screen-Share Privacy Mode** (`Win+Alt+H`), and native Win32 `Ctrl+Backspace` fix.
+- **Focus Guard, Diagnostics & System Tools** — **Focus / Fullscreen Guard** (`Win+Alt+G`, auto-pauses hotstrings/toasts in fullscreen apps or Remote Desktop), **Live Hotkey Cheat Sheet & Conflict Finder** (`Win+Alt+/`), **Usage Analytics** (**Most Used / Unused / By Type**), **PII-Free Crash & Error Logger** (`Copy AI Bug Report`), **Suite Health Check**, **Quick Process Killer** (`Win+Alt+K`), **Network & Port Checker**, **Power & Display Actions** (**Turn Off Monitors**, **Lock**, **Empty Recycle Bin**), and **1-Click Local Setup ZIP Backup / Restore**.
 - **Optional Work / Support Pack (Platform-Agnostic)** — Works with **ConnectWise Manage, Zendesk, Jira Service Management, Freshdesk, HaloPSA, ServiceNow**, or any web-based PSA/ticketing system via simple URL templates in JSON:
-  - **Support Scratchpad (`Ctrl+Shift+Space`)** with live call timer (works even *before* a Ticket # exists), caret-safe `Ctrl+T` timestamps, JSON history searchable from Command Palette, and 1-click formatted Call Log paste.
+  - **Support Scratchpad (`Ctrl+Shift+Space`)** + **Smart Auto-Fill (`Win+Alt+E`)** to parse email signatures/headers into fields, live call timer (works even *before* a Ticket # exists), caret-safe `Ctrl+T` timestamps, JSON history searchable from Command Palette, and 1-click formatted Call Log paste.
   - **Ticket Timer (`Ctrl+Alt+T`)** with Pause/Resume, pre-ticket `#PENDING` capture, click-through top-center mini-HUD pill, CSV logging, and Today / This Week / All Time summary stats.
   - **Ticket Follow-Up Queue (`Win+Alt+Q`)** — Persistent callback checklist with numeric & alphanumeric Ticket ID auto-extraction (`#123456`, `SUP-1234`, `INC0012345`), 1-click ticket open, and Timer launch.
   - **Year-End Review / Brag Log (`Win+Alt+L`)** — Fast capture for wins, metrics, SOP gaps, and lessons learned with grouped Markdown export.
@@ -87,7 +88,7 @@ Paste any of these into `profiles.work.helpdesk` in `config/local.json` (`{id}` 
 ahk-command-suite/
 ├── Main.ahk                        # Entry point, profile detection, F13–F24 bindings, tray menu, auto-reload
 ├── config/
-│   ├── settings.json               # Profiles, 8 FancyZones presets, F13–F24 macro mappings, bookmarks
+│   ├── settings.json               # Profiles, 8 FancyZones presets, FocusGuard, F13–F24 keys, bookmarks
 │   ├── local.json                  # (gitignored, optional) Machine-local overrides
 │   └── hotstrings/
 │       ├── shared.json             # Date, time & business-day hotstrings (;iso, ;+3bd, ;+5bd, ...)
@@ -96,12 +97,33 @@ ahk-command-suite/
 ├── core/
 │   ├── Json.ahk                    # Pure AHK v2 RFC 8259 JSON parser & pretty serializer
 │   ├── Theme.ahk                   # 6-preset Theme engine, Win11 dark/light titlebar & monitor-aware toasts
-│   └── CommandPalette.ahk          # Unified Ctrl+Alt+Space launcher, folders, calculator & window switcher
+│   ├── FocusGuard.ahk              # Auto-pause hotstrings/toasts in fullscreen apps, games & Remote Desktop
+│   ├── UsageTracker.ahk            # Local-only analytics (Most Used, Unused/Cold, Bangs, Macro keys)
+│   ├── Diagnostics.ahk             # PII-free OnError Crash Logger, Copy AI Bug Report & Suite Health Check
+│   └── CommandPalette.ahk          # Unified Ctrl+Alt+Space launcher, nested folders, %, &, $, = engines
 ├── modules/
 │   ├── FancyZones.ahk              # Shift+Drag snapping, spanning, Swap-to-Center, Focus Expand & presets
+│   ├── WorkspaceLauncher.ahk       # Multi-monitor mixed-size workspace layouts & Capture Open Windows
 │   ├── HotstringEngine.ahk         # Dynamic :X: loader, ClipboardAll() paste, business-day math & prompts
 │   ├── HotstringManager.ahk        # Ctrl+Alt+A GUI to add, edit, delete & sync hotstrings
-│   ├── WindowClipboard.ahk         # Pin, center, opacity, overlay, Privacy Mode, paste/case tools & Ctrl+Backspace fix
+│   ├── WindowClipboard.ahk         # Pin, center, opacity, overlay, Privacy Mode, paste/case tools & Ctrl+BS fix
+│   ├── ClipboardHistory.ahk        # RAM-only searchable clipboard history (Win+Alt+C / $, seeds on reload)
+│   ├── ClipboardQueue.ahk          # Sequential multi-copy -> FIFO multi-paste (Win+Shift+C / Win+Shift+V)
+│   ├── TextTransformer.ahk         # Win+Alt+T live extractor/cleaner (emails, phones, URLs, sort, JSON, URL)
+│   ├── ScreenOcr.ahk               # Windows 11 native WinRT OCR drag capture (Win+Alt+X)
+│   ├── QrCodePopup.ahk             # 100% offline ISO QR generator popup & PNG export (Win+Alt+J)
+│   ├── RecentFiles.ahk             # Recent Downloads, Desktop & Screenshots grabber (Win+Alt+R / &)
+│   ├── SecretGen.ahk               # Cryptographic password, passphrase, PIN & UUID v4 gen (bypasses history)
+│   ├── FileHasher.ahk              # Drag-and-drop SHA-256 / MD5 file checksum verifier
+│   ├── UrlCleaner.ahk              # Strip UTM, fbclid, gclid, si & Amazon /ref= tracking parameters
+│   ├── FolderBookmarks.ahk         # Pinned project/work folder launcher (Explorer, VS Code, Terminal)
+│   ├── UnitConverter.ahk           # Inline '=' unit & storage converter (72f to c, 2.5 gb to mb, 5 mi to km)
+│   ├── PowerActions.ahk            # Monitors Off, Lock Screen, Sleep, Restart & confirmed Recycle Bin empty
+│   ├── QuickNotes.ahk              # Persistent 3-slot sticky note scratchpad (Win+Alt+N)
+│   ├── HotkeySheet.ahk             # Live searchable Hotkey Cheat Sheet & conflict finder (Win+Alt+/)
+│   ├── ProcessKiller.ahk           # Searchable Process Killer (Win+Alt+K) & hung-app kill (Ctrl+Alt+BS)
+│   ├── NetTools.ahk                # Ping, TCP port check, DNS lookup, local adapter info & Flush DNS
+│   ├── BackupManager.ahk           # 1-click portable local config ZIP backup & whitelisted restore
 │   └── Utilities.ahk               # Home-only Keep-Awake (Caffeine), countdown reminder, phone & ID formatters
 └── profiles/
     ├── Home.ahk                    # Photo shoot folder builder, terminal, snipping tool, DNS/IP, Ctrl+Alt+G search
@@ -119,11 +141,12 @@ ahk-command-suite/
 
 Press **`Ctrl+Alt+Space`** anywhere to open the Command Palette:
 
-- **Search Prefixes:** `>` Commands · `/` Hotstrings · `#` Open Windows · `@` Scratchpad History · `=` Live Calculator (e.g. `= (482.50 + 195.25) / 2`)
-- **`Enter`** — Run command, expand hotstring, open bookmark/folder, or focus window
-- **`Ctrl+Enter`** — Copy hotstring text, calculator result, bookmark URL, or pull selected window into the Center Spotlight zone
+- **Search Prefixes:** `>` Commands · `/` Hotstrings · `#` Open Windows · `@` Scratchpad History · `%` Documents Search (`%:` folder picker) · `&` Recent Downloads/Desktop/Screenshots · `$` RAM Clipboard History · `=` Math (`482.5+195`), Units (`72f to c`, `2.5 gb to mb`), Timezones (`2pm est`), SLA Dates (`+10bd`), Secrets (`pass 20`, `uuid`)
+- **`Enter`** — Enter folder, run command, expand hotstring, open file/bookmark, or focus window
+- **`Ctrl+Enter`** — Copy hotstring/calculator result/secret (secret-safe), clean-paste clipboard item, copy file/bookmark path, or pull window into Center Spotlight
+- **`Alt+Enter`** — Reveal selected Document/Recent file in Windows Explorer (or copy back clipboard entry)
 - **`Tab`** — Cycle filter modes (`ALL` → `CMD` → `HS` → `WIN` → `PAD`)
-- **`Backspace`** *(when search box is empty)* — Navigate back up from a folder to root
+- **`Backspace`** *(when search box is empty)* — Navigate up one folder level toward root (`← Up`)
 
 ---
 
@@ -207,8 +230,18 @@ Press **`Ctrl+Alt+Space`** anywhere to open the Command Palette:
 
 | Shortcut                                | Action                                                                                         |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `Ctrl+Alt+Space`                        | Unified Command Palette (`>` cmds, `/` hotstrings, `#` windows, `@` scratchpad, `= expr` calc) |
+| `Ctrl+Alt+Space`                        | Unified Command Palette (`>`, `/`, `#`, `@`, `%` docs, `&` recent, `$` clip, `=` math/units/TZ/SLA/secrets) |
 | `Win+Alt+W`                             | Fuzzy Window Switcher (`Enter` focus, `Ctrl+Enter` pull to Center Spotlight)                   |
+| `Win+Alt+R`                             | Recent Files Grabber (`&` in Palette across Downloads, Desktop & Screenshots)                  |
+| `Win+Alt+C`                             | Searchable RAM-Only Clipboard History (`$` in Palette; seeds on reload)                        |
+| `Win+Shift+C` / `Win+Shift+V`           | Toggle Clipboard Queue (multi-copy) / Paste Next queued item in FIFO order                     |
+| `Win+Alt+T`                             | Smart Text Transformer (extract emails/phones/URLs/tickets, dedupe/sort, clean URL, JSON)     |
+| `Win+Alt+X`                             | Windows 11 Screen OCR Text Grabber (drag box over any text/image to copy)                      |
+| `Win+Alt+J`                             | Offline QR Code Popup (generate scannable QR from selection/clipboard + Save PNG)              |
+| `Win+Alt+N`                             | Quick Notes (3-slot persistent sticky scratchpad, `Ctrl+T` timestamp, Pin toggle)              |
+| `Win+Alt+G`                             | Toggle Focus Mode (DND — pauses hotstrings & toasts; auto-pauses in fullscreen/RDP)            |
+| `Win+Alt+K` / `Ctrl+Alt+BackSpace`      | Quick Process Killer / Force-kill hung foreground app (with OS safety denylist)                |
+| `Win+Alt+/` (`?`)                       | Live Hotkey Cheat Sheet & Conflict Finder (commands + `F13`–`F24` macro keys)                 |
 | `Ctrl+Alt+A`                            | Hotstring Manager (Add, Edit, Delete, Token Toolbar, `GitHub ↑` Browser Sync)                  |
 | `Ctrl+Alt+R`                            | Reload suite (also auto-reloads on `.ahk` / `.json` edits with JSON syntax guard)              |
 | `Ctrl+Alt+E`                            | Open suite folder in VS Code                                                                   |
@@ -246,6 +279,7 @@ Press **`Ctrl+Alt+Space`** anywhere to open the Command Palette:
 | Shortcut | Action |
 |---|---|
 | `Ctrl+Shift+Space` | Support Scratchpad (Live Call Timer, `Ctrl+T` timestamps, JSON history, Paste as Call Log, `+ Follow-Up`) |
+| `Win+Alt+E` | Smart Auto-Fill into Support Scratchpad (parse email signature / ticket header from selection or clipboard) |
 | `Ctrl+Alt+T` | Start/Stop Ticket Timer + top-center click-through HUD pill (supports `#PENDING` before Ticket # exists) |
 | `Ctrl+Alt+Shift+T` | Pause / Resume active Ticket Timer (excludes paused time) |
 | `Win+Alt+Q` | Ticket Follow-Up Queue (persistent callback checklist + 1-click ticket launch & Timer) |

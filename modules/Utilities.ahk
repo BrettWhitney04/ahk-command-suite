@@ -23,13 +23,13 @@ class Utilities {
         Hotkey("#!m", (*) => this.MaskAccountNumber())
 
         if (activeProfile == "home") {
-            CommandPalette.RegisterCommand("Keep-Awake (Caffeine): Toggle", (*) => this.ToggleKeepAwake(), "Utilities", "", "Prevent Windows sleep & screen lock during exports/uploads (Home only)")
+            CommandPalette.RegisterCommand("Keep-Awake (Caffeine): Toggle", (*) => this.ToggleKeepAwake(), "Clipboard, Files & Text / Text & Utilities", "", "Prevent Windows sleep & screen lock during exports/uploads (Home only)")
             OnExit((*) => this._DisableKeepAwake())
         }
 
-        CommandPalette.RegisterCommand("Quick Countdown Reminder",           (*) => this.OpenReminderPrompt(), "Utilities", "",          "Set a quick timer (e.g. '15m call customer' or '30s check export')")
-        CommandPalette.RegisterCommand("Format Phone Number (555) 123-4567", (*) => this.FormatPhoneNumber(),  "Text",      "Win+Alt+F", "Format selected text (or clipboard) as (XXX) XXX-XXXX")
-        CommandPalette.RegisterCommand("Mask Sensitive ID (****1234)",       (*) => this.MaskAccountNumber(),  "Text",      "Win+Alt+M", "Mask selected digits (or clipboard) down to **** + last 4 digits")
+        CommandPalette.RegisterCommand("Quick Countdown Reminder",           (*) => this.OpenReminderPrompt(), "Clipboard, Files & Text / Text & Utilities", "",          "Set a quick timer (e.g. '15m call customer' or '30s check export')")
+        CommandPalette.RegisterCommand("Format Phone Number (555) 123-4567", (*) => this.FormatPhoneNumber(),  "Clipboard, Files & Text / Text & Utilities", "Win+Alt+F", "Format selected text (or clipboard) as (XXX) XXX-XXXX")
+        CommandPalette.RegisterCommand("Mask Sensitive ID (****1234)",       (*) => this.MaskAccountNumber(),  "Clipboard, Files & Text / Text & Utilities", "Win+Alt+M", "Mask selected digits (or clipboard) down to **** + last 4 digits")
     }
 
     ; ==========================================================================

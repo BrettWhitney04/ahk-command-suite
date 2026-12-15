@@ -40,7 +40,7 @@ class CareerLog {
         this._LoadData()
 
         Hotkey("#!l", (*) => this.Toggle())
-        CommandPalette.RegisterCommand("Year-End Review / Brag Log", (*) => this.Toggle(), "Work", "Win+Alt+L", "Log wins, stats, SOP gaps & ticket reopens; export grouped review doc")
+        CommandPalette.RegisterCommand("Year-End Review / Brag Log", (*) => this.Toggle(), "Work & Support / Scratchpad & Queues", "Win+Alt+L", "Log wins, stats, SOP gaps & ticket reopens; export grouped review doc")
     }
 
     ; --- 2. DARK-SLATE CAPTURE & REVIEW BROWSER GUI ---

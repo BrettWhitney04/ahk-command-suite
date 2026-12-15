@@ -4,17 +4,27 @@
     "repoUrl": "https://github.com/BrettWhitney04/ahk-command-suite",
     "defaultProfile": "home",
     "autoReloadOnEdit": true,
-    "vsCodeCommand": "code"
+    "vsCodeCommand": "code",
+    "workspacesPath": "config\\workspaces.json"
   },
   "theme": {
     "preset": "dark_slate",
     "custom": {}
+  },
+  "focusGuard": {
+    "autoPauseFullscreen": true,
+    "suppressHotstringsInFocus": true,
+    "suppressToastsInFocus": true,
+    "guardApps": ["mstsc.exe", "vmconnect.exe", "parsec.exe", "moonlight.exe", "anydesk.exe", "teamviewer.exe"],
+    "exemptFullscreenApps": ["code.exe", "windowsterminal.exe"]
   },
   "profiles": {
     "home": {
       "computers": [
         "MY-HOME-PC"
       ],
+      "documentsDir": "",
+      "searchDirs": {},
       "shootsDir": "%USERPROFILE%\\Pictures\\Shoots",
       "browserAutoCloseBrackets": true,
       "titlePrefixOnPin": false
@@ -23,6 +33,8 @@
       "computers": [
         "MY-WORK-LAPTOP"
       ],
+      "documentsDir": "",
+      "searchDirs": {},
       "helpdesk": {
         "name": "Helpdesk",
         "ticketUrl": "https://yourcompany.example.com/tickets/{id}",
@@ -221,5 +233,13 @@
     "work": [
       { "name": "Helpdesk / PSA Dashboard", "url": "https://yourcompany.example.com/" }
     ]
+  },
+  "pinnedFolders": {
+    "description": "Favorite project/work folders shown under 'Bookmarks / Pinned Folders'. Custom machine folders save to config/local.json.",
+    "shared": [
+      { "name": "AHK Command Suite Repo", "path": "%USERPROFILE%\\Documents\\ahk-command-suite" }
+    ],
+    "home": [],
+    "work": []
   }
 }

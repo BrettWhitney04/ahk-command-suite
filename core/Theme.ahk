@@ -140,7 +140,9 @@ class Theme {
         try DllCall("dwmapi\DwmSetWindowAttribute", "ptr", hwnd, "int", 20, "int*", this.IS_DARK ? 1 : 0, "int", 4)
     }
 
-    static ShowToast(msg, duration := 1300, accentColor := "") {
+    static ShowToast(msg, duration := 1300, accentColor := "", force := false) {
+        if (!force && FocusGuard.ShouldSuppressToasts())
+            return
         if (this._ToastTimer) {
             SetTimer(this._ToastTimer, 0)
             this._ToastTimer := 0

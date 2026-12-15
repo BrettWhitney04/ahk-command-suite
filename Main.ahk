@@ -28,12 +28,33 @@ DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
 
 #Include core\Json.ahk
 #Include core\Theme.ahk
+#Include core\FocusGuard.ahk
+#Include core\UsageTracker.ahk
+#Include core\Diagnostics.ahk
 #Include core\CommandPalette.ahk
 
 #Include modules\FancyZones.ahk
 #Include modules\HotstringEngine.ahk
 #Include modules\HotstringManager.ahk
 #Include modules\WindowClipboard.ahk
+#Include modules\ClipboardHistory.ahk
+#Include modules\ClipboardQueue.ahk
+#Include modules\TextTransformer.ahk
+#Include modules\ScreenOcr.ahk
+#Include modules\RecentFiles.ahk
+#Include modules\FileHasher.ahk
+#Include modules\UrlCleaner.ahk
+#Include modules\FolderBookmarks.ahk
+#Include modules\UnitConverter.ahk
+#Include modules\PowerActions.ahk
+#Include modules\QrCodePopup.ahk
+#Include modules\SecretGen.ahk
+#Include modules\NetTools.ahk
+#Include modules\WorkspaceLauncher.ahk
+#Include modules\QuickNotes.ahk
+#Include modules\HotkeySheet.ahk
+#Include modules\ProcessKiller.ahk
+#Include modules\BackupManager.ahk
 #Include modules\Utilities.ahk
 
 #Include profiles\Home.ahk
@@ -83,6 +104,7 @@ InitSuite() {
 
     ; Apply configured UI theme preset & optional hex color overrides before building GUIs
     Theme.Init(Settings.Has("theme") ? Settings["theme"] : "")
+    FocusGuard.Init(Settings.Has("focusGuard") ? Settings["focusGuard"] : "")
 
     ActiveProfile := DetectProfile(Settings, &IsManualProfile)
     profileCfg := GetProfileConfig(Settings, ActiveProfile)
@@ -90,9 +112,16 @@ InitSuite() {
         ? String(Settings["suite"]["repoUrl"])
         : "https://github.com/BrettWhitney04/ahk-command-suite"
 
-    ; 1. Command Palette (Ctrl+Alt+Space) with folders & 1-click Profile Toggle button
-    CommandPalette.Init(ActiveProfile, IsManualProfile)
+    ; 0. Crash & Error Logger + Suite-Wide Usage Analytics (PII-free, gitignored)
+    Diagnostics.Init(SuiteDir "\config\error_log.json", SuiteDir, ActiveProfile, Settings)
+    UsageTracker.Init(SuiteDir "\config\usage_stats.json", SuiteDir "\config\palette_usage.json")
+
+    ; 1. Command Palette (Ctrl+Alt+Space) with nested folders, ★ Frequently Used & %/&/$ search
+    docsDir := (profileCfg is Map && profileCfg.Has("documentsDir")) ? String(profileCfg["documentsDir"]) : ""
+    searchDirs := (profileCfg is Map && profileCfg.Has("searchDirs")) ? profileCfg["searchDirs"] : ""
+    CommandPalette.Init(ActiveProfile, IsManualProfile, docsDir, searchDirs, SuiteDir "\config\palette_usage.json")
     CommandPalette.OnToggleProfile := (*) => ToggleProfile()
+    CommandPalette.OnDocumentsDirChange := (newDir) => SaveLocalDocumentsDir(newDir)
 
     ; 2. Hotstring Engine & Ctrl+Alt+A Manager (loads shared, work, and optional local JSON)
     HotstringEngine.Init(
@@ -103,19 +132,42 @@ InitSuite() {
         repoUrl
     )
 
-    ; 3. FancyZones Engine (customizable monitor presets, Shift+Drag, Swap-to-Center, Focus Expand)
+    ; 3. FancyZones Engine & Visual Workspace Launcher
     fzCfg := Settings.Has("fancyZones") ? Settings["fancyZones"] : Map()
     FancyZones.Init(fzCfg, SettingsPath)
+    wsRel := (Settings.Has("suite") && Settings["suite"] is Map && Settings["suite"].Has("workspacesPath") && Settings["suite"]["workspacesPath"] != "")
+        ? Theme.ExpandEnvVars(String(Settings["suite"]["workspacesPath"]))
+        : "config\workspaces.json"
+    wsPath := RegExMatch(wsRel, "^[A-Za-z]:\\") ? wsRel : (SuiteDir "\" wsRel)
+    WorkspaceLauncher.Init(wsPath)
 
-    ; 4. Window, Clipboard & Productivity Utilities
+    ; 4. Window, Clipboard, Capture, File, Network & Productivity Utilities
     titlePrefixOnPin := (profileCfg is Map && profileCfg.Has("titlePrefixOnPin")) ? !!profileCfg["titlePrefixOnPin"] : false
     WindowClipboard.Init(titlePrefixOnPin)
+    ClipboardHistory.Init()
+    ClipboardQueue.Init()
+    TextTransformer.Init()
+    ScreenOcr.Init()
+    RecentFiles.Init()
+    FileHasher.Init()
+    UrlCleaner.Init()
+    FolderBookmarks.Init(Settings, ActiveProfile, LocalSettingsPath)
+    FolderBookmarks.OnOpenVSCode := (p) => OpenFileInVSCode(p)
+    PowerActions.Init()
+    QrCodePopup.Init()
+    SecretGen.Init()
+    NetTools.Init()
+    QuickNotes.Init(SuiteDir "\config\quick_notes.json", ActiveProfile)
+    ProcessKiller.Init()
+    BackupManager.Init(SuiteDir)
+    BackupManager.OnRequestReload := (*) => SafeReload()
     Utilities.Init(ActiveProfile)
 
     ; 5. Active Machine Profile (Home vs Work)
-    if (ActiveProfile == "work")
+    if (ActiveProfile == "work") {
         WorkProfile.Init(profileCfg, SuiteDir)
-    else
+        QuickNotes.OnSendToCareerLog := (*) => WorkProfile.ToggleCareerLog()
+    } else
         HomeProfile.Init(profileCfg)
 
     ; 6. Global Suite Hotkeys, Bookmarks Hub & Palette Commands
@@ -124,22 +176,27 @@ InitSuite() {
     RegisterBookmarks(Settings, ActiveProfile)
 
     otherProf := (ActiveProfile == "work") ? "Home" : "Work"
-    CommandPalette.RegisterCommand("Profile: Switch to " otherProf,           (*) => ToggleProfile(),                 "Suite", "",           "Toggle active profile between Home and Work for testing")
+    CommandPalette.RegisterCommand("Profile: Switch to " otherProf,              (*) => ToggleProfile(),                       "Suite & Settings / Suite Tools",              "",           "Toggle active profile between Home and Work for testing")
     if IsManualProfile
-        CommandPalette.RegisterCommand("Profile: Reset to Auto-Detect",       (*) => SwitchProfile("auto"),           "Suite", "",           "Return to automatic Home/Work detection via A_ComputerName")
-    CommandPalette.RegisterCommand("Hotstring Manager (Add / Edit / Delete)", (*) => HotstringManager.Open(),         "Suite", "Ctrl+Alt+A", "Add, edit, delete, or sync JSON hotstrings to GitHub")
-    CommandPalette.RegisterCommand("Reload AHK Suite",                        (*) => SafeReload(),                    "Suite", "Ctrl+Alt+R", "Reload Main.ahk (warns if Work Ticket Timer is running)")
-    CommandPalette.RegisterCommand("Open Suite in VS Code",                   (*) => OpenSuiteInVSCode(),             "Suite", "Ctrl+Alt+E", "Open the AHK Command Suite folder in VS Code")
-    CommandPalette.RegisterCommand("Open settings.json in VS Code",           (*) => OpenFileInVSCode(SettingsPath),  "Suite", "",           "Edit machine profiles, FancyZones presets, and F13-F24 mappings")
-    CommandPalette.RegisterCommand("Open / Create local.json Override",       (*) => OpenOrCreateLocalOverride(),     "Suite", "",           "Edit gitignored local.json overrides (survives GitHub ZIP updates)")
+        CommandPalette.RegisterCommand("Profile: Reset to Auto-Detect",          (*) => SwitchProfile("auto"),                 "Suite & Settings / Suite Tools",              "",           "Return to automatic Home/Work detection via A_ComputerName")
+    CommandPalette.RegisterCommand("Hotstring Manager (Add / Edit / Delete)",    (*) => HotstringManager.Open(),                  "Suite & Settings / Suite Tools",              "Ctrl+Alt+A", "Add, edit, delete, or sync JSON hotstrings to GitHub")
+    CommandPalette.RegisterCommand("Search Documents Folder (%filename)",        (*) => CommandPalette.Open("%"),                "Clipboard, Files & Text / Documents Search (%)", "%",       "Search and open forms/files from your Documents folder")
+    CommandPalette.RegisterCommand("Documents Search: Change Default Folder...", (*) => CommandPalette.ChooseDocumentsDir(true),  "Clipboard, Files & Text / Documents Search (%)", "%:",      "Pick default folder for %filename search (saves to config/local.json)")
+    CommandPalette.RegisterCommand("Documents Search: Reset to Default",         (*) => CommandPalette.ResetDocumentsDir(false), "Clipboard, Files & Text / Documents Search (%)", "",        "Reset %filename search folder back to Windows Documents")
+    CommandPalette.RegisterCommand("Command Palette: Reset Frequently Used Stats", (*) => CommandPalette.ClearUsageStats(),        "Suite & Settings / Suite Tools",              "",           "Clear local usage counts for ★ Frequently Used in Command Palette")
+    CommandPalette.RegisterCommand("Reload AHK Suite",                           (*) => SafeReload(),                          "Suite & Settings / Suite Tools",              "Ctrl+Alt+R", "Reload Main.ahk (warns if Work Ticket Timer is running)")
+    CommandPalette.RegisterCommand("Open Suite in VS Code",                      (*) => OpenSuiteInVSCode(),                   "Suite & Settings / Suite Tools",              "Ctrl+Alt+E", "Open the AHK Command Suite folder in VS Code")
+    CommandPalette.RegisterCommand("Open settings.json in VS Code",              (*) => OpenFileInVSCode(SettingsPath),        "Suite & Settings / Suite Tools",              "",           "Edit machine profiles, FancyZones presets, and F13-F24 mappings")
+    CommandPalette.RegisterCommand("Open / Create local.json Override",          (*) => OpenOrCreateLocalOverride(),           "Suite & Settings / Suite Tools",              "",           "Edit gitignored local.json overrides (survives GitHub ZIP updates)")
     for _, tid in Theme.PresetOrder {
         tName := Theme.Presets[tid]["name"]
         tag := (tid == Theme.ActivePresetId) ? " [Active]" : ""
-        CommandPalette.RegisterCommand("Theme: " tName tag, MakeThemeSwitchHandler(tid), "Suite", "", "Switch UI color theme to " tName " (saves to config/local.json)")
+        CommandPalette.RegisterCommand("Theme: " tName tag, MakeThemeSwitchHandler(tid), "Suite & Settings / Color Themes", "", "Switch UI color theme to " tName " (saves to config/local.json)")
     }
 
-    ; 7. Programmable Macro Keys (F13-F24) Mappings from settings.json
+    ; 7. Programmable Macro Keys (F13-F24) & Live Hotkey Cheat Sheet
     BindMacroKeys(Settings, ActiveProfile)
+    HotkeySheet.Init(Settings, ActiveProfile)
 
     ; 8. System Tray Menu & Auto-Reload Watcher
     SetupTrayMenu()
@@ -263,9 +320,18 @@ BindMacroKeys(cfg, activeProfile) {
             continue
         fn := ResolveMxAction(actionName, activeProfile)
         if IsObject(fn) {
-            try Hotkey(keyName, fn)
+            try Hotkey(keyName, WrapMxHandler(keyName, actionName, fn))
         }
     }
+}
+
+WrapMxHandler(keyName, actionName, fn) {
+    return (*) => InvokeMxAction(keyName, actionName, fn)
+}
+
+InvokeMxAction(keyName, actionName, fn) {
+    try UsageTracker.Record("MX", keyName " -> " actionName)
+    fn.Call()
 }
 
 ResolveMxAction(actionName, activeProfile) {
@@ -281,6 +347,31 @@ ResolveMxAction(actionName, activeProfile) {
     switch StrLower(actionName) {
         case "command_palette":       return (*) => CommandPalette.Toggle()
         case "window_switcher":       return (*) => CommandPalette.Open("#")
+        case "search_documents":      return (*) => CommandPalette.Open("%")
+        case "clipboard_history":     return (*) => CommandPalette.Open("$")
+        case "clipboard_queue_toggle": return (*) => ClipboardQueue.ToggleQueueMode()
+        case "clipboard_queue_paste":  return (*) => ClipboardQueue.PasteNext()
+        case "text_transformer":      return (*) => TextTransformer.Open()
+        case "recent_files":          return (*) => RecentFiles.OpenInPalette()
+        case "file_hasher":           return (*) => FileHasher.Open()
+        case "clean_url":             return (*) => UrlCleaner.CleanFromSelectionOrClipboard()
+        case "pinned_folders":        return (*) => FolderBookmarks.OpenManager()
+        case "monitors_off":          return (*) => PowerActions.TurnOffMonitors()
+        case "lock_screen":           return (*) => PowerActions.LockScreen()
+        case "qr_code":               return (*) => QrCodePopup.OpenFromSelection()
+        case "secret_gen":            return (*) => SecretGen.OpenStudio()
+        case "net_tools":             return (*) => NetTools.Open()
+        case "screen_ocr":            return (*) => ScreenOcr.StartCapture()
+        case "quick_notes":           return (*) => QuickNotes.Toggle()
+        case "focus_mode":            return (*) => FocusGuard.ToggleManualFocus()
+        case "process_killer":        return (*) => ProcessKiller.Open()
+        case "kill_hung_app":         return (*) => ProcessKiller.KillForegroundApp()
+        case "backup_export":         return (*) => BackupManager.OpenExportDialog()
+        case "hotkey_sheet":          return (*) => HotkeySheet.Toggle()
+        case "crash_log":             return (*) => Diagnostics.OpenErrorLogViewer()
+        case "usage_analytics":       return (*) => UsageTracker.OpenDashboard()
+        case "health_check":          return (*) => Diagnostics.OpenHealthCheck()
+        case "workspace_manager":     return (*) => WorkspaceLauncher.OpenManager()
         case "hotstring_generator":   return (*) => HotstringManager.Open()
         case "zone_cycle_next":       return (*) => FancyZones.CycleZone(1)
         case "zone_cycle_prev":       return (*) => FancyZones.CycleZone(-1)
@@ -315,6 +406,8 @@ ResolveMxAction(actionName, activeProfile) {
 
         ; Work actions
         case "support_scratchpad":    return (activeProfile == "work") ? (*) => WorkProfile.ToggleSupportScratchpad() : ""
+        case "support_scratchpad_autofill":
+        case "scratchpad_autofill":   return (activeProfile == "work") ? (*) => SupportScratchpad.SmartFillFromSelection() : ""
         case "followup_queue":        return (activeProfile == "work") ? (*) => WorkProfile.ToggleFollowUpQueue() : ""
         case "career_log":            return (activeProfile == "work") ? (*) => WorkProfile.ToggleCareerLog() : ""
         case "ticket_timer":          return (activeProfile == "work") ? (*) => WorkProfile.ToggleTicketTimer() : ""
@@ -449,42 +542,54 @@ SetupTrayMenu() {
 
     tray.Add()
     tray.Add("Command Palette`tCtrl+Alt+Space", (*) => CommandPalette.Toggle())
-    tray.Add("Hotstring Manager`tCtrl+Alt+A", (*) => HotstringManager.Open())
 
     if (ActiveProfile == "work") {
-        tray.Add("Support Scratchpad`tCtrl+Shift+Space", (*) => WorkProfile.ToggleSupportScratchpad())
-        tray.Add("Ticket Follow-Up Queue`tWin+Alt+Q", (*) => WorkProfile.ToggleFollowUpQueue())
-        tray.Add("Year-End Review / Brag Log`tWin+Alt+L", (*) => WorkProfile.ToggleCareerLog())
-        tray.Add("Ticket Timer Start/Stop`tCtrl+Alt+T", (*) => WorkProfile.ToggleTicketTimer())
-        tray.Add("Ticket Timer Pause/Resume`tCtrl+Alt+Shift+T", (*) => WorkProfile.TogglePauseTicketTimer())
-        tray.Add("Ticket Timer Summary (Today / Week)", (*) => WorkProfile.ShowTodayTimerSummary())
-        tray.Add("Clean Downloads Folder`tWin+Alt+D", (*) => WorkProfile.OpenDownloadsCleanup())
+        workMenu := Menu()
+        workMenu.Add("Support Scratchpad`tCtrl+Shift+Space", (*) => WorkProfile.ToggleSupportScratchpad())
+        workMenu.Add("Ticket Follow-Up Queue`tWin+Alt+Q", (*) => WorkProfile.ToggleFollowUpQueue())
+        workMenu.Add("Year-End Review / Brag Log`tWin+Alt+L", (*) => WorkProfile.ToggleCareerLog())
+        workMenu.Add()
+        workMenu.Add("Ticket Timer Start/Stop`tCtrl+Alt+T", (*) => WorkProfile.ToggleTicketTimer())
+        workMenu.Add("Ticket Timer Pause/Resume`tCtrl+Alt+Shift+T", (*) => WorkProfile.TogglePauseTicketTimer())
+        workMenu.Add("Ticket Timer Summary (Today / Week)", (*) => WorkProfile.ShowTodayTimerSummary())
+        workMenu.Add()
+        workMenu.Add("Clean Downloads Folder`tWin+Alt+D", (*) => WorkProfile.OpenDownloadsCleanup())
+        tray.Add("Work Tools", workMenu)
     } else {
-        tray.Add("New Photo Shoot Folder", (*) => HomeProfile.CreateShootFolder())
-    }
-
-    tray.Add("Quick Countdown Reminder", (*) => Utilities.OpenReminderPrompt())
-    tray.Add("Screen-Share Privacy Mode`tWin+Alt+H", (*) => WindowClipboard.TogglePrivacyMode())
-    if (ActiveProfile == "home") {
+        homeMenu := Menu()
+        homeMenu.Add("New Photo Shoot Folder", (*) => HomeProfile.CreateShootFolder())
         keepAwakeLabel := "Keep-Awake (Caffeine)"
-        tray.Add(keepAwakeLabel, (*) => Utilities.ToggleKeepAwake())
+        homeMenu.Add(keepAwakeLabel, (*) => Utilities.ToggleKeepAwake())
+        if Utilities.KeepAwakeOn
+            homeMenu.Check(keepAwakeLabel)
         Utilities.OnKeepAwakeChange := (isOn) => (
-            isOn ? tray.Check(keepAwakeLabel) : tray.Uncheck(keepAwakeLabel),
+            isOn ? homeMenu.Check(keepAwakeLabel) : homeMenu.Uncheck(keepAwakeLabel),
             A_IconTip := "AHK Command Suite | " StrUpper(ActiveProfile) modeTag " (" A_ComputerName ")" (isOn ? " [AWAKE]" : "")
         )
+        tray.Add("Home Tools", homeMenu)
     }
 
-    ; Color Theme Submenu
-    themeMenu := Menu()
-    for _, tid in Theme.PresetOrder {
-        tName := Theme.Presets[tid]["name"]
-        themeMenu.Add(tName, MakeThemeSwitchHandler(tid))
-        if (tid == Theme.ActivePresetId)
-            themeMenu.Check(tName)
-    }
-    tray.Add("Color Theme", themeMenu)
+    toolsMenu := Menu()
+    toolsMenu.Add("Hotstring Manager`tCtrl+Alt+A", (*) => HotstringManager.Open())
+    toolsMenu.Add("Recent Files (&)`tWin+Alt+R", (*) => RecentFiles.OpenInPalette())
+    toolsMenu.Add("Pinned Folders...", (*) => FolderBookmarks.OpenManager())
+    toolsMenu.Add("File Hash Verifier...", (*) => FileHasher.Open())
+    toolsMenu.Add("Clipboard History`tWin+Alt+C", (*) => CommandPalette.Open("$"))
+    toolsMenu.Add("Clipboard Queue`tWin+Shift+C", (*) => ClipboardQueue.ToggleQueueMode())
+    toolsMenu.Add("Text Transformer`tWin+Alt+T", (*) => TextTransformer.Open())
+    toolsMenu.Add("QR Code Popup`tWin+Alt+J", (*) => QrCodePopup.OpenFromSelection())
+    toolsMenu.Add("Secret / Password Studio...", (*) => SecretGen.OpenStudio())
+    toolsMenu.Add("Screen OCR Grab`tWin+Alt+X", (*) => ScreenOcr.StartCapture())
+    toolsMenu.Add("Quick Notes`tWin+Alt+N", (*) => QuickNotes.Toggle())
+    toolsMenu.Add("Quick Countdown Reminder", (*) => Utilities.OpenReminderPrompt())
+    toolsMenu.Add("Process Killer`tWin+Alt+K", (*) => ProcessKiller.Open())
+    toolsMenu.Add("Network && Port Checker...", (*) => NetTools.Open())
+    toolsMenu.Add("Screen-Share Privacy Mode`tWin+Alt+H", (*) => WindowClipboard.TogglePrivacyMode())
+    tray.Add("Tools && Capture", toolsMenu)
 
-    ; FancyZones Preset Submenu
+    layoutMenu := Menu()
+    layoutMenu.Add("Workspace Layouts...", (*) => WorkspaceLauncher.OpenManager())
+
     presetMenu := Menu()
     for _, pid in FancyZones.PresetOrder {
         p := FancyZones.Presets[pid]
@@ -493,7 +598,42 @@ SetupTrayMenu() {
             presetMenu.Check(p.name)
     }
     FancyZones.OnPresetChanged := (*) => RefreshTrayPresetChecks(presetMenu)
-    tray.Add("FancyZones Preset", presetMenu)
+    layoutMenu.Add("FancyZones Preset", presetMenu)
+
+    themeMenu := Menu()
+    for _, tid in Theme.PresetOrder {
+        tName := Theme.Presets[tid]["name"]
+        themeMenu.Add(tName, MakeThemeSwitchHandler(tid))
+        if (tid == Theme.ActivePresetId)
+            themeMenu.Check(tName)
+    }
+    layoutMenu.Add("Color Theme", themeMenu)
+    layoutMenu.Add()
+
+    focusLabel := "Focus Mode (DND)`tWin+Alt+G"
+    layoutMenu.Add(focusLabel, (*) => FocusGuard.ToggleManualFocus())
+    if FocusGuard.ManualFocusOn
+        layoutMenu.Check(focusLabel)
+    FocusGuard.OnFocusStateChange := (isOn) => (isOn ? layoutMenu.Check(focusLabel) : layoutMenu.Uncheck(focusLabel))
+
+    diagMenu := Menu()
+    diagMenu.Add("Hotkey Cheat Sheet`tWin+Alt+/", (*) => HotkeySheet.Toggle())
+    diagMenu.Add("Usage Analytics...", (*) => UsageTracker.OpenDashboard())
+    diagMenu.Add("Crash && Error Log...", (*) => Diagnostics.OpenErrorLogViewer())
+    diagMenu.Add("Suite Health Check", (*) => Diagnostics.OpenHealthCheck())
+    layoutMenu.Add("Diagnostics && Stats", diagMenu)
+
+    layoutMenu.Add("Backup / Restore Setup...", (*) => BackupManager.OpenExportDialog())
+
+    powerMenu := Menu()
+    powerMenu.Add("Turn Off Monitors", (*) => PowerActions.TurnOffMonitors())
+    powerMenu.Add("Lock Screen", (*) => PowerActions.LockScreen())
+    powerMenu.Add("Empty Recycle Bin...", (*) => PowerActions.EmptyRecycleBin())
+    powerMenu.Add("Sleep PC...", (*) => PowerActions.SleepPc())
+    layoutMenu.Add("Power && System", powerMenu)
+
+    layoutMenu.Add("Reset Frequently Used Stats", (*) => CommandPalette.ClearUsageStats())
+    tray.Add("Layouts && Appearance", layoutMenu)
 
     tray.Add()
     tray.Add("Open Suite in VS Code`tCtrl+Alt+E", (*) => OpenSuiteInVSCode())
@@ -533,6 +673,32 @@ SwitchTheme(presetId) {
         return
     }
     Reload()
+}
+
+; Saves or clears profiles.<profile>.documentsDir in gitignored config\local.json (applied live without reload)
+SaveLocalDocumentsDir(newDir) {
+    Global LocalSettingsPath, ActiveProfile
+    localCfg := Map()
+    if FileExist(LocalSettingsPath) {
+        try {
+            loaded := Json.LoadFile(LocalSettingsPath)
+            if (loaded is Map)
+                localCfg := loaded
+        }
+    }
+    if (!localCfg.Has("profiles") || !(localCfg["profiles"] is Map))
+        localCfg["profiles"] := Map()
+    if (!localCfg["profiles"].Has(ActiveProfile) || !(localCfg["profiles"][ActiveProfile] is Map))
+        localCfg["profiles"][ActiveProfile] := Map()
+
+    localCfg["profiles"][ActiveProfile]["documentsDir"] := newDir
+
+    try {
+        Json.SaveFile(LocalSettingsPath, localCfg, 2)
+        NotifyInternalFileWrite(LocalSettingsPath)
+    } catch as err {
+        Theme.ShowToast("Could not save search folder: " err.Message, 2200, Theme.DANGER)
+    }
 }
 
 MakeTrayPresetHandler(pid, menuObj) {
